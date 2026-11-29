@@ -169,10 +169,13 @@ PlotPdf = Object clone {
         map = _symbolChars
         runs each { |r|
             t = r at(0)
+            st = (r size > 4) ifTrue { r at(4) } ifFalse { nil }
+            // an accent's mark sits lower in Helvetica and Symbol than in DejaVu Sans: lifted to match
+            rise = ((st != nil) && ((st at(1)) == PlotMath ACCENTROW)) ifTrue { (r at(2)) + (((PlotMath _pdfLift get(t)) ?? 0) * (r at(1))) } ifFalse { r at(2) }
             cur = ""
             curSym = false
             flush = {
-                (cur != "") ifTrue { out append([cur, r at(1), r at(2), curSym ifTrue { "Symbol" } ifFalse { nil }, (r size > 4) ifTrue { r at(4) } ifFalse { nil }]) }
+                (cur != "") ifTrue { out append([cur, r at(1), rise, curSym ifTrue { "Symbol" } ifFalse { nil }, st]) }
                 cur = ""
             }
             chars = _chars(t)

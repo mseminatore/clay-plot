@@ -538,6 +538,41 @@ Test describe("Math text") {
         PlotMath draw(svg, 10, 40, "$$\\frac{a}{b}$$", #{size: 12})
         Test assertTrue(svg finish contains("<line "))
     }
+    Test it("puts accents over their base, in line and display math") {
+        r = PlotMath runs("$\\hat{y}$")
+        Test assertEqual(r map { |x| [x at(0), x at(4)] }, [["y", [0, 0]], ["^", [0, PlotMath ACCENTROW]]])
+        Test assertTrue((r at(1)) at(2) > 0)                                     // raised over the y
+        // higher over a tall letter
+        Test assertTrue(((PlotMath runs("$\\hat{A}$")) at(1)) at(2) > (r at(1)) at(2))
+        Test assertTrue(((PlotMath runs("$\\vec{\\beta}$")) at(1)) at(2) > ((PlotMath runs("$\\vec{x}$")) at(1)) at(2))
+        // \vec is an arrow, \bar and \overline a drawn rule the base's width
+        Test assertEqual(((PlotMath runs("$\\vec{v}$")) at(1)) at(0), "→")
+        Test assertEqual((PlotMath runs("$\\overline{AB}$")) map { |x| x at(0) }, ["AB", PlotMath RULE])
+        Test assertEqual((PlotMath runs("$$\\bar{x}$$")) map { |x| x at(0) }, ["x", PlotMath RULE])
+        // what follows is beside it, scripts too
+        r = PlotMath runs("$\\hat{\\beta}_1 x$")
+        Test assertEqual(r map { |x| x at(0) }, ["β", "^", "1", " x"])
+        Test assertEqual((r at(2)) size, 3)
+        // centered over the base, which keeps its place on the line
+        placed = PlotMath _columns(r, [6.0, 5.0, 4.0, 8.0])
+        Test assertEqual(placed at(0), [0, 0.5, 6, 10])
+        // the terminal: the base and a combining mark
+        cv = PlotTerm new(4, 2, false)
+        Test assertEqual(PlotMath flat(cv, "$\\hat{x} + \\vec{v}$"), "x\xcc\x82 + v\xe2\x83\x97")
+        Test assertEqual(PlotMath flat(cv, "$$\\bar{x}_i$$"), "x\xcc\x84i")
+        // and PNG, SVG and PDF draw the bar as a line, the marks as text
+        svg = PlotSvg new(200, 80)
+        PlotMath draw(svg, 10, 40, "$\\bar{x} \\hat{y}$", #{size: 12})
+        out = svg finish
+        Test assertTrue(out contains("<line "))
+        Test assertTrue(out contains(">^</text>"))
+    }
+    Test it("lifts an accent's mark in PDF, whose fonts set it lower") {
+        r = PlotMath runs("$\\hat{x}$")
+        Test assertTrue(((PlotPdf _fontRuns(r)) at(1)) at(2) > (r at(1)) at(2))
+        Test assertEqual(((PlotPdf _fontRuns(r)) at(0)) at(2), 0)               // not its base
+        Test assertEqual(((PlotPdf _fontRuns(PlotMath runs("$\\vec{v}$"))) at(1)) at(3), "Symbol")
+    }
     Test it("draws math in every backend") {
         Plot close
         Plot plot([1, 2], #{label: "$\\sigma^2$"})

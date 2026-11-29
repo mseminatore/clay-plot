@@ -20,6 +20,12 @@
 // fraction is a/b, as TeX's text style is. Inside a stacked part (a limit, a
 // numerator) they are in line again.
 //
+// Accents (\hat \vec \bar \overline \tilde \dot \ddot \check \acute
+// \grave) put a mark over their argument, in either kind of math: a glyph
+// every backend's font has (^ → ~ . ¨ ...), smaller and raised, or for \bar
+// and \overline a drawn rule. Like a limit, one inside a stacked part goes
+// beside its letter.
+//
 // The backends' text and measure come here when a text has math: it is
 // broken into runs (text, size, raise), laid out along the baseline, and
 // each run drawn by the backend. The terminal draws scripts as Unicode
@@ -41,6 +47,8 @@ PlotMath = Object clone {
     FRACPAD = 0.5           // the size of the space each side of a stacked fraction
                             // (about 0.14em, as TeX's \nulldelimiterspace), so its
                             // bar doesn't run into a minus before it
+    ACCENTROW = 3           // the row of an accent's mark, in its column
+    ACCENTTALL = 0.2        // how much higher a mark sits over a tall letter, in ems
 
     // Is there math in s: two $ that aren't \$
     has(s) {
@@ -209,6 +217,78 @@ PlotMath = Object clone {
         after
     }
 
+    // An accent over its argument: a column of the base (row 0) and the mark
+    // (row 3, so the column is known as an accent's). The mark is a glyph
+    // every backend's font has, smaller and raised to sit above the base
+    // (higher over a capital, a digit or a letter with an ascender), or for
+    // \bar and \overline a drawn rule the column's width.
+    _accent(name, m, next, scale, rise, out) {
+        [arg, after] = _argument(m, next)
+        a = _accents get(name)
+        col = out size
+        _limit(arg, scale, rise, out, [col, 0])
+        up = rise + (((a at(2)) + (_tall(arg) ifTrue { ACCENTTALL } ifFalse { 0 })) * scale)
+        (a at(0) == RULE) ifTrue {
+            _add(out, RULE, BAR * scale, up, [col, ACCENTROW])
+        } ifFalse {
+            _add(out, a at(0), (a at(1)) * scale, up, [col, ACCENTROW])
+        }
+        after
+    }
+
+    // Does math source m have a character taller than an x: a capital, a
+    // digit, a letter with an ascender or a dot, a symbol for one (\Gamma,
+    // \beta, \partial)
+    _tall(m) {
+        tall = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789bdfhijklt()[]|/"
+        i = 0
+        { i < m length } whileTrue {
+            c = m at(i)
+            (c == "\\") ifTrue {
+                [name, next] = _command(m, i)
+                ((_tallCommands find { |s| s == name }) != nil) ifTrue { return true }
+                ((name length > 0) && ("ABCDEFGHIJKLMNOPQRSTUVWXYZ" contains(name at(0)))) ifTrue { return true }
+                i = next
+            } ifFalse {
+                (tall contains(c)) ifTrue { return true }
+                i = i + 1
+            }
+        }
+        false
+    }
+    _tallCommands = ["beta", "delta", "zeta", "theta", "vartheta", "lambda", "xi", "phi", "psi",
+                     "partial", "ell", "hbar", "nabla", "infty"]
+
+    // Accents: \name -> [mark, its size (of the base's), its rise above the
+    // base's baseline (in the base's ems, over a short letter), the combining
+    // character the terminal puts after the base]
+    _accents() {
+        (_accentTable == nil) ifTrue {
+            self _accentTable = #{
+                hat: ["^", 0.6, 0.34, "\xcc\x82"], widehat: ["^", 0.8, 0.26, "\xcc\x82"],
+                check: ["v", 0.5, 0.58, "\xcc\x8c"],
+                tilde: ["~", 0.7, 0.46, "\xcc\x83"], widetilde: ["~", 0.9, 0.4, "\xcc\x83"],
+                vec: ["\xe2\x86\x92", 0.6, 0.54, "\xe2\x83\x97"],
+                dot: [".", 1.0, 0.6, "\xcc\x87"], ddot: ["\xc2\xa8", 1.0, 0.02, "\xcc\x88"],
+                acute: ["\xc2\xb4", 1.0, 0.0, "\xcc\x81"], grave: ["`", 1.0, 0.0, "\xcc\x80"],
+                bar: [RULE, 1.0, 0.68, "\xcc\x84"], overline: [RULE, 1.0, 0.68, "\xcc\x85"]
+            }
+        }
+        _accentTable
+    }
+    _accentTable = nil
+
+    // How much lower each mark's glyph sits in the PDF's fonts (Helvetica,
+    // Symbol for the arrow) than in DejaVu Sans, in ems: PlotPdf lifts it so
+    _pdfLift = #{"^": 0.193, "~": 0.048, "\xc2\xa8": 0.055, "\xc2\xb4": 0.023, "`": 0.024, "\xe2\x86\x92": 0.13}
+
+    // The combining character for an accent's mark (run text and scale), or nil
+    _combining(r) {
+        found = nil
+        _accents each { |k, a| ((a at(0)) == (r at(0))) ifTrue { found = a at(3) } }
+        found
+    }
+
     // m as runs tagged with a stack
     _limit(m, scale, rise, out, stack) {
         tmp = []
@@ -248,12 +328,7 @@ PlotMath = Object clone {
             _add(out, name, scale, rise)
             return next
         }
-        // accents: the bundled font has none, so their letter alone
-        ((["hat", "bar", "tilde", "vec", "dot", "ddot", "widehat", "widetilde", "overline", "check", "acute", "grave"] find { |s| s == name }) != nil) ifTrue {
-            [arg, after] = _argument(m, next)
-            _math(arg, scale, rise, out)
-            return after
-        }
+        (_accents get(name) != nil) ifTrue { return _accent(name, m, next, scale, rise, out) }
         ((name == "frac") || (name == "dfrac") || (name == "tfrac")) ifTrue {
             [a, mid] = _argument(m, next)
             [b, after] = _argument(m, mid)
@@ -438,13 +513,33 @@ PlotMath = Object clone {
             // a stacked fraction: (numerator)/(denominator)
             j = i
             isFrac = false
+            mark = nil
             (st != nil) ifTrue {
                 { (j < rs size) && ((rs at(j)) size > 4) && ((rs at(j)) at(4) != nil) && (((rs at(j)) at(4)) at(0) == st at(0)) } whileTrue {
-                    isFrac = isFrac || ((rs at(j)) at(0) == RULE)
+                    ((((rs at(j)) at(4)) at(1)) == ACCENTROW) ifTrue { mark = rs at(j) } ifFalse {
+                        isFrac = isFrac || ((rs at(j)) at(0) == RULE)
+                    }
                     j = j + 1
                 }
             }
-            isFrac ifTrue {
+            (mark != nil) ifTrue {
+                // an accent: its base, then the combining character for its mark
+                base = ""
+                k = i
+                { k < j } whileTrue {
+                    rk = rs at(k)
+                    (rk != mark) ifTrue {
+                        t = rk at(0)
+                        (rk at(2) > 0.001) ifTrue { t = cv superscript(t) }
+                        (rk at(2) < -0.001) ifTrue { t = _subscript(t) }
+                        base = base + t
+                    }
+                    k = k + 1
+                }
+                c = (mark at(0) == RULE) ifTrue { "\xcc\x84" } ifFalse { _combining(mark) ?? "" }
+                text = text + base + c
+                i = j
+            } ifFalse { isFrac ifTrue {
                 num = ""
                 den = ""
                 seen = false
@@ -464,7 +559,7 @@ PlotMath = Object clone {
                 (r at(2) < -0.001) ifTrue { t = _subscript(t) }
                 text = text + t
                 i = i + 1
-            }
+            } }
         }
         text
     }
@@ -477,7 +572,7 @@ PlotMath = Object clone {
         frac = { |k|
             st = ((k >= 0) && (k < rs size) && ((rs at(k)) size > 4)) ifTrue { (rs at(k)) at(4) } ifFalse { nil }
             (st != nil) && (r at(1) < (rs at(k)) at(1)) &&
-                ((rs find { |x| (x size > 4) && (x at(4) != nil) && ((x at(4)) at(0) == st at(0)) && (x at(0) == RULE) }) != nil)
+                ((rs find { |x| (x size > 4) && (x at(4) != nil) && ((x at(4)) at(0) == st at(0)) && (x at(0) == RULE) && (((x at(4)) at(1)) != ACCENTROW) }) != nil)
         }
         (frac value(i - 1)) || (frac value(i + 1))
     }

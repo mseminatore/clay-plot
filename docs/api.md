@@ -118,7 +118,10 @@ Colormaps: `viridis` (the default), `plasma`, `inferno`, `magma`, `cividis`, `gr
   `$$...$$` is display math, which stacks `\frac{a}{b}` (and `\dfrac`) with a bar and sets the
   limits of `\sum`, `\prod`, `\lim`, `\max`, `\min`, `\sup`, `\inf`, `\argmax` and `\argmin` above
   and below them (`$$\sum_{i=1}^{n} x_i$$`); in `$...$` a fraction is a/b and limits stay beside,
-  as TeX's text style does, and so they do inside a stacked part (a numerator, a limit). Axis
+  as TeX's text style does, and so they do inside a stacked part (a numerator, a limit). Accents
+  (`\hat`, `\vec`, `\bar`, `\overline`, `\tilde`, `\dot`, `\ddot`, `\check`, `\acute`,
+  `\grave`) are a mark over their letter, in `$...$` too; one inside a stacked part, or over
+  another accent, goes beside its letter instead, and `\widehat` is a `\hat`, not as wide. Axis
   labels and titles don't reserve room for the taller text, so leave some around it.
   PDF draws Greek and most symbols in its Symbol font, and the few it lacks (ℝ ℕ ℤ ≪ ≫ ↦ ∥ ħ ℓ)
   as near as plain text gets (`R`, `<<`...).
