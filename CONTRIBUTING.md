@@ -14,6 +14,7 @@ clay examples/animation.clay
 clay examples/layout.clay
 clay examples/fields.clay
 clay examples/interactive.clay
+clay examples/flamegraph.clay
 ```
 
 `examples/fashion_mnist.clay` also needs clay-ann; its header says how to run it.
@@ -23,6 +24,7 @@ The code is in `src/`: `main.clay` (`Plot`, its functions and `rc`),
 ticks, legend, drawing), `ticks.clay` (`PlotTicks`: ticks, number formats, logarithms),
 `color.clay` (`PlotColor`), `ml.clay` (`PlotML`), `live.clay` (`PlotLive`), `polar.clay`
 (`PlotPolarAxes`), `mathtext.clay` (`PlotMath`: `$...$` in text), `stats.clay`, `contour.clay`,
+`hierarchy.clay` (`PlotHierarchy`: flame graphs' and icicles' trees),
 `dates.clay` and `anim.clay`, and the backends
 `svg.clay` (`PlotSvg`), `png.clay` (`PlotPng`, on clay-image's `Canvas`), `pdf.clay`
 (`PlotPdf`, on a clay-pdf page) and `term.clay` (`PlotTerm`, text for terminals). Axes

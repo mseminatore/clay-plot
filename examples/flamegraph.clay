@@ -1,0 +1,52 @@
+// A flame graph of a profile, and an icicle chart of disk use. Writes
+// examples/out/flamegraph.png and an interactive .html (hover a frame for its
+// samples). Run from the brick's directory: clay examples/flamegraph.clay
+import("plot")
+
+// Folded stacks, as profilers' converters write them: callers first, then
+// how many samples were taken there. For a real one:
+//   perf script | stackcollapse-perf.pl > out.folded
+//   Plot flamegraph(File read("out.folded"))
+stacks = "main;readConfig;parseJson 14
+main;readConfig;openFile;read 9
+main;serve;accept 21
+main;serve;handle;route;matchPath 26
+main;serve;handle;route;matchPath;regexExec 38
+main;serve;handle;render;template;escapeHtml 47
+main;serve;handle;render;template;lookup;hashGet 33
+main;serve;handle;render;template 18
+main;serve;handle;render;compress;deflate;longestMatch 72
+main;serve;handle;render;compress;deflate 31
+main;serve;handle;query;prepare;parseSql 24
+main;serve;handle;query;step;btreeNext;readPage;pread 58
+main;serve;handle;query;step;btreeNext;decodeRow 35
+main;serve;handle;query;step;compareKeys 17
+main;serve;handle;log;format 11
+main;serve;handle;log;write 16
+main;gc;mark;markObject;markObject 29
+main;gc;mark;markObject 12
+main;gc;sweep 23"
+
+// any hierarchy: here megabytes by folder, as nested Dicts
+disk = #{
+    home: #{
+        photos: #{"2023": 310, "2024": 420, "2025": 265},
+        music: #{albums: 380, podcasts: 90},
+        projects: #{clay: 120, website: 45, archive: 160}
+    },
+    usr: #{lib: #{python: 140, llvm: 330, other: 95}, bin: 110, share: 130},
+    var: #{log: 60, cache: 190}
+}
+
+[fig, axs] = Plot subplots(2, 1, #{figsize: [9, 6.5]})
+axs at(0) flamegraph(stacks)
+axs at(0) title("Flame graph: a web server's samples")
+axs at(1) icicle(disk, #{unit: "MB", root: "/"})
+axs at(1) title("Icicle: disk use")
+
+out = "examples/out"
+(File isDir(out)) ifFalse { File mkdir(out) }
+fig savefig(out + "/flamegraph.png")
+fig savefig(out + "/flamegraph.html")
+fig savefig(out + "/flamegraph.pdf")
+"wrote examples/out/flamegraph.png, .html and .pdf" println

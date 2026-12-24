@@ -662,6 +662,65 @@ PlotAxes = Object clone {
         [wedges, texts, autotexts]
     }
 
+    // A flame graph: where a program's time goes. data is folded stacks, a
+    // line each ("main;parse;lex 120", as stackcollapse-perf.pl and other
+    // profilers' converters write), or a Dict (see PlotHierarchy tree). Each
+    // frame is as wide as its share of the samples and sits on its caller.
+    // Options: inverted (callers at the top), color ("warm", "branch", a
+    // colour, or a block given the name and depth), sort ("name", "value" or
+    // "none"), sep (";"), unit ("samples", for tooltips), root (a name for a
+    // frame under them all), frameheight (points at most, 16; nil fills the
+    // axes), minwidth (pixels: narrower frames are left out, 0.5), fontsize,
+    // edgecolor, alpha, tooltip (false: none). Returns the artist.
+    flamegraph(data, opts = nil) {
+        _frames(data, opts, #{inverted: false, color: "warm", sort: "name", unit: "samples", frameheight: 16})
+    }
+
+    // An icicle chart: any hierarchy (disk use, budgets), its root at the top
+    // and each part as wide as its share. flamegraph's data and options, but
+    // the frames fill the axes, biggest first, a colour per branch.
+    icicle(data, opts = nil) {
+        _frames(data, opts, #{inverted: true, color: "branch", sort: "value", unit: "", frameheight: nil})
+    }
+
+    _frames(data, opts, defaults) {
+        (self hasMethod("_rmax")) ifTrue { raise("Plot: polar axes don't draw flame graphs or icicles") }
+        o = _copy(defaults)
+        (opts ?? #{}) each { |k, v| o set(k, v) }
+        tree = PlotHierarchy tree(data, o get("sep") ?? ";")
+        (o get("root") != nil) ifTrue {
+            name = o get("root") toString
+            tree set("name", name)
+            tree = #{name: "", "self": 0, value: tree get("value"), kids: #{} set(name, tree)}
+        }
+        frames = PlotHierarchy layout(tree, o get("sort"))
+        color = o get("color")
+        fixed = ((color type == "String") && (color != "warm") && (color != "branch")) || (color type == "Array")
+        hex = fixed ifTrue { PlotColor hex(color) } ifFalse { nil }
+        frames each { |f|
+            c = hex
+            (c == nil) ifTrue {
+                c = (color == "warm") ifTrue { PlotHierarchy warm(f get("name")) } ifFalse {
+                    (color == "branch") ifTrue { PlotHierarchy branchColor(f get("branch"), f get("level")) } ifFalse {
+                        PlotColor hex(color value(f get("name"), f get("depth")))
+                    }
+                }
+            }
+            f set("color", c)
+        }
+        depth = (frames map { |f| f get("depth") }) max + 1
+        art = #{kind: "frames", frames: frames, total: tree get("value"), depth: depth,
+                extent: [0, tree get("value"), 0, depth], unit: o get("unit") ?? "",
+                frameheight: o get("frameheight"), minwidth: o get("minwidth") ?? 0.5,
+                fontsize: o get("fontsize") ?? (_rc("font.size") * 0.8),
+                edgecolor: _hexOrNil(o get("edgecolor") ?? "white"),
+                alpha: o get("alpha"), tooltip: o get("tooltip")}
+        artists append(art)
+        self axisVisible = false
+        self yInverted = o get("inverted") == true
+        art
+    }
+
     // A stacked area chart: stackplot(xs, [ys1, ys2, ...], #{labels:,
     // colors:, alpha:, baseline: "zero" or "sym"}), or stackplot(xs, ys1,
     // ys2, ..., opts). Returns the areas, bottom first.
@@ -1393,6 +1452,7 @@ PlotAxes = Object clone {
         y = box at(1)
         w = Math max(box at(2), 10)
         h = Math max(box at(3), 10)
+        _capFrames(h)
         v = view
         (aspect == "equal") ifTrue {
             dx = (v at(1) - v at(0)) abs
@@ -1421,6 +1481,18 @@ PlotAxes = Object clone {
         }
         _computeTicks(cv, w, h)
         twins each { |t| t _place(cv, plotBox) }
+    }
+
+    // Flame graph frames are at most frameheight points high: a shallow one
+    // leaves room above (below, if inverted) rather than growing tall frames
+    _capFrames(h) {
+        ((ylimits != nil) || (yGroup != nil)) ifTrue { return nil }
+        artists each { |a|
+            ((a get("kind") == "frames") && (a get("frameheight") != nil)) ifTrue {
+                rows = h / _pt(a get("frameheight"))
+                (rows > (view at(3) - view at(2))) ifTrue { self view = [view at(0), view at(1), view at(2), view at(2) + rows] }
+            }
+        }
     }
 
     // Data to pixels. On a log axis, values at or below zero land far
@@ -1573,6 +1645,7 @@ PlotAxes = Object clone {
         (k == "quadmesh") ifTrue { return _drawQuadmesh(cv, art) }
         (k == "quiver") ifTrue { return _drawQuiver(cv, art) }
         (k == "stream") ifTrue { return _drawStream(cv, art) }
+        (k == "frames") ifTrue { return _drawFrames(cv, art) }
         nil
     }
 
@@ -1654,7 +1727,7 @@ PlotAxes = Object clone {
         (k == "image" || k == "contourf" || k == "mesh" || k == "quadmesh") ifTrue { return 0 }
         (k == "polygon") ifTrue { return 1 }
         (k == "span") ifTrue { return 1 }
-        (k == "bars" || k == "fill" || k == "wedge" || k == "violin") ifTrue { return 1 }
+        (k == "bars" || k == "fill" || k == "wedge" || k == "violin" || k == "frames") ifTrue { return 1 }
         (k == "text") ifTrue { return 3 }
         2
     }
@@ -1824,6 +1897,68 @@ PlotAxes = Object clone {
         }
         edge = art get("edgecolor")
         cv polygon(px, py, #{fill: art get("color"), alpha: art get("alpha"), stroke: edge, width: (edge != nil) ifTrue { _pt(1) } ifFalse { nil }})
+    }
+
+    // Flame graph and icicle frames, each with as much of its name as fits
+    _drawFrames(cv, art) {
+        size = _pt(art get("fontsize"))
+        pad = size * 0.3
+        edge = art get("edgecolor")
+        lw = _pt(0.5)
+        total = art get("total") toFloat
+        unit = art get("unit")
+        tips = _tipping(art)
+        art get("frames") each { |f|
+            x = _px(f get("x0"))
+            w = _px(f get("x1")) - x
+            y0 = _py(f get("depth"))
+            y1 = _py(f get("depth") + 1)
+            y = Math min(y0, y1)
+            h = (y1 - y0) abs
+            (w >= art get("minwidth")) ifTrue {
+                fill = f get("color")
+                // an edge would hide a narrow frame
+                line = (w > (lw * 4)) ifTrue { edge } ifFalse { nil }
+                cv rect(x, y, w, h, #{fill: fill, stroke: line, width: lw, alpha: art get("alpha")})
+                ((h >= size) && (w > (size + (pad * 2)))) ifTrue {
+                    s = _fitName(cv, f get("name"), size, w - (pad * 2))
+                    (s != "") ifTrue {
+                        st = #{size: size, color: PlotHierarchy ink(fill), anchor: "start", valign: "center"}
+                        // $ in a name (Scala's, JavaScript's) isn't math
+                        (PlotMath has(s)) ifTrue { cv _plainText(x + pad, y + (h / 2), s, st) } ifFalse { cv text(x + pad, y + (h / 2), s, st) }
+                    }
+                }
+                tips ifTrue {
+                    amount = { |v|
+                        n = (v == Math round(v)) ifTrue { v toString } ifFalse { PlotTicks short(v, 4) }
+                        n + ((unit == "") ifTrue { "" } ifFalse { " " + unit }) + " (" + PlotTicks short((v * 100) / total, 3) + "%)"
+                    }
+                    lines = [f get("name"), amount value(f get("value"))]
+                    ((f get("self") > 0) && (f get("self") < f get("value"))) ifTrue { lines append("self: " + amount value(f get("self"))) }
+                    _tcv tipRect(_tipAx, art get("_sid"), x, y, w, h, lines, fill)
+                }
+            }
+        }
+    }
+
+    // name, cut short with .. to fit w pixels; "" if not even 2 letters fit
+    _fitName(cv, name, size, w) {
+        width = { |s| (PlotMath has(s)) ifTrue { cv _plainMeasure(s, size) } ifFalse { cv measure(s, size) } }
+        (width value(name) <= w) ifTrue { return name }
+        b = name bytes
+        // the first n bytes, less any part of a UTF-8 character cut in two
+        cut = { |n|
+            { (n > 0) && (n < b size) && (b at(n) >= 128) && (b at(n) < 192) } whileTrue { n = n - 1 }
+            name slice(0, n)
+        }
+        lo = 0
+        hi = name length - 1
+        { lo < hi } whileTrue {
+            mid = (lo + hi + 1) / 2
+            (width value(cut value(mid) + "..") <= w) ifTrue { lo = mid } ifFalse { hi = mid - 1 }
+        }
+        s = cut value(lo)
+        (s length < 2) ifTrue { "" } ifFalse { s + ".." }
     }
 
     // A pie wedge: an arc from a0 to a1 degrees (anticlockwise from east)
@@ -3058,7 +3193,7 @@ PlotAxes = Object clone {
                 useX ifTrue { tight setAt(0, true) }
                 useY ifTrue { tight setAt(1, true) }
             }
-            (k == "contour" || k == "contourf") ifTrue {
+            (k == "contour" || k == "contourf" || k == "frames") ifTrue {
                 e = a get("extent")
                 incX value(e at(0)); incX value(e at(1))
                 incY value(e at(2)); incY value(e at(3))

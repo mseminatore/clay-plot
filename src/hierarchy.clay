@@ -1,0 +1,132 @@
+// PlotHierarchy -- the trees behind flame graphs and icicle charts
+//
+//   root = PlotHierarchy tree("main;parse 3\nmain;eval;add 5")
+//   root get("value")                       // 8
+//   frames = PlotHierarchy layout(root)     // #{name:, path:, depth:, x0:, x1:, value:, self: ...}
+//
+// A tree's nodes are Dicts: name, self (its own value), value (its own and
+// its children's) and kids (a Dict of nodes by name). Its root has no name
+// and isn't drawn. Paths that share a beginning share its nodes, and a path
+// given twice adds up, as stacks sampled by a profiler do.
+
+PlotHierarchy = Object clone {
+    // A tree from data: folded stacks ("main;parse 12", a line each, as a
+    // String or an Array of lines), a Dict of values by path (#{"main;parse":
+    // 12}), or nested Dicts (#{main: #{parse: 12}}). sep splits paths.
+    tree(data, sep = ";") {
+        root = _node("")
+        t = data type
+        (t == "String") ifTrue { _folded(root, data lines, sep) } ifFalse {
+            (t == "Array") ifTrue { _folded(root, data, sep) } ifFalse {
+                (t == "Dict") ifFalse { raise("Plot: a hierarchy is folded stacks (\"main;parse 12\" lines) or a Dict, not " + t toString) }
+                _nested(root, [], data, sep)
+            }
+        }
+        (root get("value") > 0) ifFalse { raise("Plot: a hierarchy needs a value above zero") }
+        root
+    }
+
+    // The tree's nodes as frames, parents before their children: each spans
+    // x0 to x1 inside its parent's span. Siblings go by name (sort "name"),
+    // biggest first ("value") or as given ("none"). branch numbers the
+    // siblings where the tree first divides, and every frame below them
+    // (nil for the frames above); level counts down from there.
+    layout(root, sort = "name") {
+        (["name", "value", "none"] contains(sort)) ifFalse { raise("Plot: sort is \"name\", \"value\" or \"none\"") }
+        out = []
+        // a stack of our own: profiles can be deeper than Clay's calls go
+        todo = [[root, -1, 0, [], nil, 0]]
+        { todo size > 0 } whileTrue {
+            [node, depth, x0, path, branch, level] = todo pop
+            (depth >= 0) ifTrue {
+                out append(#{name: node get("name"), path: path, depth: depth, x0: x0, x1: x0 + node get("value"),
+                             value: node get("value"), "self": node get("self"), branch: branch, level: level})
+            }
+            kids = (node get("kids") values) filter { |k| k get("value") > 0 }
+            (sort == "name") ifTrue { kids = kids sortBy { |k| k get("name") } }
+            (sort == "value") ifTrue { kids = kids sort { |a, b| a get("value") > b get("value") } }
+            x = x0
+            next = []
+            kids each { |k, i|
+                b = (branch != nil) ifTrue { branch } ifFalse { (kids size > 1) ifTrue { i } ifFalse { nil } }
+                next append([k, depth + 1, x, path + [k get("name")], b, (branch != nil) ifTrue { level + 1 } ifFalse { 0 }])
+                x = x + k get("value")
+            }
+            next reverse each { |n| todo append(n) }
+        }
+        out
+    }
+
+    // A flame graph's colour for a name: warm, and the same in every graph
+    warm(name) {
+        h = 5381
+        name bytes each { |b| h = ((h * 33) + b) % 1000003 }
+        PlotColor toHex([205 + (h % 51), 90 + ((h / 51) % 141), (h / 7191) % 56])
+    }
+
+    // The colour of a branch (the cycle's), paler with each level down
+    branchColor(branch, level) {
+        (branch == nil) ifTrue { return "#d0d0d0" }
+        f = Math min(0.25 + (level * 0.12), 0.75)
+        PlotColor toHex((PlotColor rgb("C" + (branch % 10) toString)) map { |c| Math round(c + ((255 - c) * f)) })
+    }
+
+    // Black or white, whichever reads better on a colour
+    ink(color) {
+        [r, g, b] = PlotColor rgb(color)
+        (((r * 0.299) + (g * 0.587) + (b * 0.114)) > 115) ifTrue { "#000000" } ifFalse { "#ffffff" }
+    }
+
+    _node(name) { #{name: name, "self": 0, value: 0, kids: #{}} }
+
+    _add(root, path, v) {
+        node = root
+        node set("value", node get("value") + v)
+        path each { |name|
+            kid = node get("kids") get(name)
+            (kid == nil) ifTrue {
+                kid = _node(name)
+                node get("kids") set(name, kid)
+            }
+            kid set("value", kid get("value") + v)
+            node = kid
+        }
+        node set("self", node get("self") + v)
+    }
+
+    // A path's names; empty ones (the start of "/usr/lib") are left out
+    _path(s, sep) { (s split(sep) map { |p| p trim }) filter { |p| p != "" } }
+
+    _folded(root, lines, sep) {
+        lines each { |line, i|
+            s = line toString trim
+            (s != "") ifTrue {
+                // the count is after the last space: names may have spaces
+                cut = s lastIndexOf(" ")
+                v = (cut > 0) ifTrue { _count(s slice(cut + 1, s length)) } ifFalse { nil }
+                (v == nil) ifTrue { raise("Plot: line " + (i + 1) toString + " isn't a stack and its count (\"main;parse 12\"): " + s) }
+                path = _path(s slice(0, cut), sep)
+                (path size > 0) ifTrue { _add(root, path, v) }
+            }
+        }
+    }
+
+    // A count written in digits (12, 3.5), or nil
+    _count(s) {
+        parts = s split(".")
+        ((parts size > 2) || ((parts all { |p| p isDigit }) not)) ifTrue { return nil }
+        (parts size == 1) ifTrue { s toInt } ifFalse { s toFloat }
+    }
+
+    _nested(root, path, d, sep) {
+        d each { |k, v|
+            here = path + _path(k, sep)
+            (v type == "Dict") ifTrue { _nested(root, here, v, sep) } ifFalse {
+                ((v type == "Number") && (v == v) && (v >= 0)) ifFalse {
+                    raise("Plot: hierarchy values must be numbers, none below zero: " + here join(sep))
+                }
+                (here size > 0) ifTrue { _add(root, here, v) }
+            }
+        }
+    }
+}

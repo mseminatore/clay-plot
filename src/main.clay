@@ -19,7 +19,7 @@
 // polar ones), with $...$ math in any text (PlotMath). Colours and
 // colormaps are in PlotColor, tick placement in PlotTicks (and for dates in
 // PlotDates), the statistics behind box and violin plots in PlotStats,
-// contour geometry in PlotContour, and the backends are PlotSvg, PlotPng
+// contour geometry in PlotContour, the trees of flame graphs in PlotHierarchy, and the backends are PlotSvg, PlotPng
 // (which draws on the image brick's Canvas), PlotPdf (on a page of the pdf
 // brick's Pdf) and PlotTerm (text for terminals). PlotML has the machine-learning plots, PlotLive the learning
 // curve drawn as training runs, and PlotAnimation and PlotMovie animated
@@ -34,6 +34,7 @@ import("color.clay")
 import("ticks.clay")
 import("stats.clay")
 import("contour.clay")
+import("hierarchy.clay")
 import("stream.clay")
 import("dates.clay")
 import("mathtext.clay")
@@ -194,6 +195,8 @@ Plot = Object clone {
     contourf(a = nil, b = nil, c = nil, d = nil, e = nil) { gca contourf(a, b, c, d, e) }
     clabel(cs, opts = nil) { gca clabel(cs, opts) }
     pie(values, opts = nil) { gca pie(values, opts) }
+    flamegraph(data, opts = nil) { gca flamegraph(data, opts) }
+    icicle(data, opts = nil) { gca icicle(data, opts) }
     stackplot(x, a = nil, b = nil, c = nil, d = nil, e = nil, f = nil, g = nil, h = nil) { gca stackplot(x, a, b, c, d, e, f, g, h) }
     barLabel(bars, opts = nil) { gca barLabel(bars, opts) }
     semilogy(a = nil, b = nil, c = nil, d = nil) { gca semilogy(a, b, c, d) }

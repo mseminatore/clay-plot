@@ -1585,4 +1585,99 @@ Test describe("PDF") {
     }
 }
 
+Test describe("Flame graphs and icicles") {
+    names = { |frames| frames map { |f| f get("name") } }
+    find = { |frames, name| frames find { |f| f get("name") == name } }
+    Test it("builds a tree from folded stacks") {
+        root = PlotHierarchy tree("main;b 3\r\nmain;a;x y 4\n\nmain;b 2\nmain 1\n")
+        Test assertEqual(root get("value"), 10)
+        fs = PlotHierarchy layout(root)
+        Test assertEqual(names value(fs), ["main", "a", "x y", "b"])          // by name; names with spaces
+        Test assertEqual(find value(fs, "main") get("self"), 1)
+        b = find value(fs, "b")
+        Test assertEqual([b get("x0"), b get("x1"), b get("depth")], [4, 9, 1])   // repeats add up
+        Test assertEqual(names value(PlotHierarchy layout(root, "value")), ["main", "b", "a", "x y"])
+        Test assertEqual(find value(fs, "x y") get("path"), ["main", "a", "x y"])
+    }
+    Test it("takes Arrays, Dicts by path and nested Dicts alike") {
+        want = PlotHierarchy layout(PlotHierarchy tree("m;a 1\nm;b;c 2.5"))
+        Test assertEqual(PlotHierarchy layout(PlotHierarchy tree(["m;a 1", "m;b;c 2.5"])), want)
+        Test assertEqual(PlotHierarchy layout(PlotHierarchy tree(#{"m;a": 1, "m;b;c": 2.5})), want)
+        Test assertEqual(PlotHierarchy layout(PlotHierarchy tree(#{m: #{a: 1, b: #{c: 2.5}}})), want)
+        Test assertEqual(PlotHierarchy layout(PlotHierarchy tree(#{"/m/a": 1, "/m/b/c": 2.5}, "/")), want)
+    }
+    Test it("says what is wrong with bad data") {
+        e = Test assertRaises({ PlotHierarchy tree("main 1\nmain;x") })
+        Test assertTrue(e message contains("line 2"))
+        Test assertRaises({ PlotHierarchy tree("main 1x") })
+        Test assertRaises({ PlotHierarchy tree("") })
+        Test assertRaises({ PlotHierarchy tree(#{a: -1}) })
+        Test assertRaises({ PlotHierarchy tree(5) })
+        Test assertRaises({ PlotHierarchy layout(PlotHierarchy tree("a 1"), "size") })
+    }
+    Test it("lays out stacks deeper than calls can go") {
+        deep = (((0..2999) map { |i| "f" }) join(";")) + " 1"
+        Test assertEqual((PlotHierarchy layout(PlotHierarchy tree(deep))) size, 3000)
+    }
+    Test it("draws frames with names and tooltips") {
+        Plot close
+        art = Plot flamegraph("main;parse 3\nmain;eval 1")
+        Test assertEqual([art get("total"), art get("depth")], [4, 2])
+        svg = Plot toSvg(#{interactive: true})
+        Test assertTrue(svg contains(">parse</text>"))
+        Test assertTrue(svg contains("[\"parse\",\"3 samples (75%)\"]"))
+        Test assertFalse(Plot gca yInverted)
+        view = Plot gca view
+        Test assertTrue(view at(3) > 2)                  // frames keep their height, with room above
+        Plot close
+        Plot flamegraph("main;parse 3\nmain 1", #{tooltip: false, root: "all"})
+        svg = Plot toSvg(#{interactive: true})
+        Test assertTrue(svg contains(">all</text>"))
+        Test assertFalse(svg contains("samples"))
+        Plot close
+    }
+    Test it("draws icicles from the top, filling the axes") {
+        Plot close
+        Plot icicle(#{usr: #{lib: 3, bin: 5}, "var": 1}, #{unit: "MB"})
+        svg = Plot toSvg(#{interactive: true})
+        Test assertTrue(svg contains("[\"bin\",\"5 MB (55.6%)\"]"))
+        Test assertTrue(Plot gca yInverted)
+        Test assertEqual((Plot gca view) at(3), 2)
+        Plot close
+    }
+    Test it("leaves out frames too narrow to see and cuts long names") {
+        Plot close
+        long = "é" repeat(400)
+        Plot flamegraph("main;tiny 1\nmain;" + long + " 1000000")
+        svg = Plot toSvg(#{interactive: true})
+        Test assertFalse(svg contains("tiny"))
+        Test assertTrue(svg contains("é..</text>"))      // whole characters
+        Plot close
+    }
+    Test it("doesn't take $ in names for math") {
+        Plot close
+        Plot flamegraph("$anon$fun$1 5")
+        Test assertTrue(Plot toSvg contains(">$anon$fun$1</text>"))
+        Plot close
+    }
+    Test it("colours frames") {
+        Plot close
+        color = { |opts| ((Plot flamegraph("a;b 1", opts)) get("frames")) at(1) get("color") }
+        Test assertEqual(color value(#{color: "red"}), "#ff0000")
+        Test assertEqual(color value(#{color: { |name, depth| (depth == 1) ifTrue { "blue" } ifFalse { "red" } }}), "#0000ff")
+        Test assertEqual(color value(nil), PlotHierarchy warm("b"))
+        Plot close
+    }
+    Test it("saves as PNG and PDF, and refuses polar axes") {
+        Plot close
+        Plot flamegraph("main;parse 3\nmain;eval 1")
+        Test assertTrue((Plot toPng) length > 100)
+        Test assertTrue((Plot gcf toPdf) contains("(parse) Tj"))
+        Plot close
+        ax = Plot subplot(1, 1, 1, #{projection: "polar"})
+        Test assertRaises({ ax flamegraph("a 1") })
+        Plot close
+    }
+}
+
 Test run

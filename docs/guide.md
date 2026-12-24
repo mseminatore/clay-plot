@@ -10,6 +10,7 @@ the [API reference](api.md) has every option.
 - [Layout and math text](#layout-and-math-text)
 - [Fields and polar axes](#fields-and-polar-axes)
 - [Dates and densities](#dates-and-densities)
+- [Flame graphs and icicles](#flame-graphs-and-icicles)
 
 ## Dashboards
 
@@ -172,3 +173,28 @@ month and a year's first month the year, with what the labels leave out (`2024-F
 end of the axis. Dates are taken as their clock time, as `Date` shows them, without time zones.
 On a date axis, `xlim` gives days since the first date plotted (Clay's 32-bit floats can't
 hold days since 1970 finer than a few minutes); `PlotDates` has the calendar sums.
+
+## Flame graphs and icicles
+
+Where a program spends its time, and how any whole divides into parts, from
+[`examples/flamegraph.clay`](../examples/flamegraph.clay):
+
+```clay norun
+ax flamegraph(File read("out.folded"))                     // lines of "main;serve;handle 12"
+ax icicle(#{home: #{photos: 995, music: 470}, var: 250}, #{unit: "MB", root: "/"})
+```
+
+![A flame graph and an icicle chart](images/flamegraph.png)
+
+A flame graph takes folded stacks: a line per stack, callers first, then how many samples were
+taken there. The converters in [FlameGraph](https://github.com/brendangregg/FlameGraph) write
+them from many profilers' output: `perf script | stackcollapse-perf.pl > out.folded`. The width
+of a frame is its share of the samples, not when it ran: siblings are in order of name. Save it
+as `.html` to hover over a frame for its full name, samples and share; names that don't fit are
+cut short, and frames too narrow to see are left out.
+
+Frames get thinner, then lose their names, when a deep profile doesn't fit, so give it a taller
+figure: `Plot figure(#{figsize: [12, 10]})`. About four and a half frames fit in an inch.
+
+Both charts take the same data. For paths split by something else, say so:
+`Plot icicle(sizes, #{sep: "/"})` with `sizes` a Dict like `#{"usr/lib": 330, "usr/bin": 110}`.

@@ -44,8 +44,8 @@ any HTML page, several to a page; an `<img>` tag shows it but doesn't run script
 static there. The page scales the figure down to fit a narrow window. Lines with more than
 5000 points get a tooltip at every few, about 5000 in all.
 
-Tooltips cover lines, markers, scatter points, bars and histograms, pie and donut wedges, and
-`imshow` heatmaps (confusion matrices too). Box plots, violins, contours, filled areas, meshes,
+Tooltips cover lines, markers, scatter points, bars and histograms, pie and donut wedges,
+`imshow` heatmaps (confusion matrices too), and flame graph and icicle frames. Box plots, violins, contours, filled areas, meshes,
 hexbins and polar axes are drawn as usual, without tooltips. There is no zoom or pan.
 
 ## Animation
