@@ -187,6 +187,15 @@ ax icicle(#{home: #{photos: 995, music: 470}, var: 250}, #{unit: "MB", root: "/"
 
 ![A flame graph and an icicle chart](images/flamegraph.png)
 
+To see where a Clay program's time goes, run it with `clay --profile` (in Clay versions that
+have it), which writes `program.folded` with a sample a millisecond, and draw that:
+
+```clay norun
+Plot figure(#{figsize: [12, 9]})
+Plot flamegraph(File read("program.folded"), #{unit: "ms"})
+Plot savefig("program.html")
+```
+
 A flame graph takes folded stacks: a line per stack, callers first, then how many samples were
 taken there. The converters in [FlameGraph](https://github.com/brendangregg/FlameGraph) write
 them from many profilers' output: `perf script | stackcollapse-perf.pl > out.folded`. The width
