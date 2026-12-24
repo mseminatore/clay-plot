@@ -197,6 +197,8 @@ Plot = Object clone {
     pie(values, opts = nil) { gca pie(values, opts) }
     flamegraph(data, opts = nil) { gca flamegraph(data, opts) }
     icicle(data, opts = nil) { gca icicle(data, opts) }
+    treemap(data, opts = nil) { gca treemap(data, opts) }
+    sunburst(data, opts = nil) { gca sunburst(data, opts) }
     stackplot(x, a = nil, b = nil, c = nil, d = nil, e = nil, f = nil, g = nil, h = nil) { gca stackplot(x, a, b, c, d, e, f, g, h) }
     barLabel(bars, opts = nil) { gca barLabel(bars, opts) }
     semilogy(a = nil, b = nil, c = nil, d = nil) { gca semilogy(a, b, c, d) }

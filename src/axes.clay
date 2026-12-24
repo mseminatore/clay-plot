@@ -684,17 +684,58 @@ PlotAxes = Object clone {
     }
 
     _frames(data, opts, defaults) {
-        (self hasMethod("_rmax")) ifTrue { raise("Plot: polar axes don't draw flame graphs or icicles") }
-        o = _copy(defaults)
-        (opts ?? #{}) each { |k, v| o set(k, v) }
-        tree = PlotHierarchy tree(data, o get("sep") ?? ";")
-        (o get("root") != nil) ifTrue {
-            name = o get("root") toString
+        art = _hierarchy("frames", data, opts, defaults)
+        art set("extent", [0, art get("total"), 0, art get("depth")])
+        self yInverted = art get("inverted") == true
+        art
+    }
+
+    // A treemap: any hierarchy as rectangles inside rectangles, each with an
+    // area to match its share, as square as they go. flamegraph's data and
+    // its options color ("branch"), sort ("value"), sep, unit (""), root,
+    // minwidth, fontsize, edgecolor, alpha and tooltip; and maxdepth (levels
+    // shown), values (true: amounts under the names), pad (points around a
+    // group's parts, 2). Returns the artist.
+    treemap(data, opts = nil) {
+        art = _hierarchy("treemap", data, opts, #{color: "branch", sort: "value", unit: "", pad: 2})
+        art set("extent", [0, 1, 0, 1])
+        art
+    }
+
+    // A sunburst: an icicle chart bent round a circle, the root in the
+    // middle and a ring per level. treemap's options but values and pad; and
+    // startangle (degrees, 90: the top), counterclock (false), hole (the
+    // middle's radius in rings: 0 round a single root, or 1).
+    sunburst(data, opts = nil) {
+        art = _hierarchy("sunburst", data, opts, #{color: "branch", sort: "value", unit: "", startangle: 90})
+        frames = art get("frames")
+        single = (frames first) get("value") == art get("total")
+        art set("hole", art get("hole") ?? (single ifTrue { 0 } ifFalse { 1 }))
+        r = art get("hole") + art get("depth")
+        art set("extent", [0 - r, r, 0 - r, r])
+        self aspect = "equal"
+        art
+    }
+
+    // The artist a hierarchy's charts share: its frames (PlotHierarchy
+    // layout's), coloured, with the options over the chart's defaults
+    _hierarchy(kind, data, opts, defaults) {
+        (self hasMethod("_rmax")) ifTrue { raise("Plot: polar axes don't draw flame graphs, icicles, treemaps or sunbursts") }
+        art = _copy(defaults)
+        (opts ?? #{}) each { |k, v| art set(k, v) }
+        tree = PlotHierarchy tree(data, art get("sep") ?? ";")
+        (art get("root") != nil) ifTrue {
+            name = art get("root") toString
             tree set("name", name)
             tree = #{name: "", "self": 0, value: tree get("value"), kids: #{} set(name, tree)}
         }
-        frames = PlotHierarchy layout(tree, o get("sort"))
-        color = o get("color")
+        frames = PlotHierarchy layout(tree, art get("sort"))
+        most = art get("maxdepth")
+        (most != nil) ifTrue {
+            (most >= 1) ifFalse { raise("Plot: maxdepth is a number of levels, 1 or more") }
+            frames = frames filter { |f| f get("depth") < most }
+        }
+        color = art get("color")
         fixed = ((color type == "String") && (color != "warm") && (color != "branch")) || (color type == "Array")
         hex = fixed ifTrue { PlotColor hex(color) } ifFalse { nil }
         frames each { |f|
@@ -708,16 +749,17 @@ PlotAxes = Object clone {
             }
             f set("color", c)
         }
-        depth = (frames map { |f| f get("depth") }) max + 1
-        art = #{kind: "frames", frames: frames, total: tree get("value"), depth: depth,
-                extent: [0, tree get("value"), 0, depth], unit: o get("unit") ?? "",
-                frameheight: o get("frameheight"), minwidth: o get("minwidth") ?? 0.5,
-                fontsize: o get("fontsize") ?? (_rc("font.size") * 0.8),
-                edgecolor: _hexOrNil(o get("edgecolor") ?? "white"),
-                alpha: o get("alpha"), tooltip: o get("tooltip")}
+        art set("kind", kind)
+        art set("frames", frames)
+        art set("total", tree get("value"))
+        art set("depth", (frames map { |f| f get("depth") }) max + 1)
+        art set("unit", art get("unit") ?? "")
+        art set("minwidth", art get("minwidth") ?? 0.5)
+        art set("fontsize", art get("fontsize") ?? (_rc("font.size") * 0.8))
+        art set("edgecolor", _hexOrNil(art get("edgecolor") ?? "white"))
+        art set("label", nil)
         artists append(art)
         self axisVisible = false
-        self yInverted = o get("inverted") == true
         art
     }
 
@@ -1646,6 +1688,8 @@ PlotAxes = Object clone {
         (k == "quiver") ifTrue { return _drawQuiver(cv, art) }
         (k == "stream") ifTrue { return _drawStream(cv, art) }
         (k == "frames") ifTrue { return _drawFrames(cv, art) }
+        (k == "treemap") ifTrue { return _drawTreemap(cv, art) }
+        (k == "sunburst") ifTrue { return _drawSunburst(cv, art) }
         nil
     }
 
@@ -1727,7 +1771,8 @@ PlotAxes = Object clone {
         (k == "image" || k == "contourf" || k == "mesh" || k == "quadmesh") ifTrue { return 0 }
         (k == "polygon") ifTrue { return 1 }
         (k == "span") ifTrue { return 1 }
-        (k == "bars" || k == "fill" || k == "wedge" || k == "violin" || k == "frames") ifTrue { return 1 }
+        (k == "bars" || k == "fill" || k == "wedge" || k == "violin") ifTrue { return 1 }
+        (k == "frames" || k == "treemap" || k == "sunburst") ifTrue { return 1 }
         (k == "text") ifTrue { return 3 }
         2
     }
@@ -1920,9 +1965,7 @@ PlotAxes = Object clone {
                 ((h >= size) && (w > (size + (pad * 2)))) ifTrue {
                     s = _fitName(cv, f get("name"), size, w - (pad * 2))
                     (s != "") ifTrue {
-                        st = #{size: size, color: PlotHierarchy ink(fill), anchor: "start", valign: "center"}
-                        // $ in a name (Scala's, JavaScript's) isn't math
-                        (PlotMath has(s)) ifTrue { cv _plainText(x + pad, y + (h / 2), s, st) } ifFalse { cv text(x + pad, y + (h / 2), s, st) }
+                        _nameText(cv, x + pad, y + (h / 2), s, #{size: size, color: PlotHierarchy ink(fill), anchor: "start", valign: "center"})
                     }
                 }
             }
@@ -1939,6 +1982,170 @@ PlotAxes = Object clone {
                        #{x: x, w: _px(art get("total")) - x, y: y, dy: _py(1) - y, size: size, pad: pad, width: lw,
                          minwidth: art get("minwidth"), edge: art get("edgecolor"), alpha: art get("alpha") ?? 1,
                          total: art get("total"), unit: art get("unit"), tips: _tipping(art)})
+    }
+
+    // A name as it is: $ in one (Scala's, JavaScript's) isn't math
+    _nameText(cv, x, y, s, style) {
+        (PlotMath has(s)) ifTrue { cv _plainText(x, y, s, style) } ifFalse { cv text(x, y, s, style) }
+    }
+
+    // A frame's value with its unit
+    _amount(art, v) {
+        n = (v == Math round(v)) ifTrue { v toString } ifFalse { PlotTicks short(v, 4) }
+        (art get("unit") == "") ifTrue { n } ifFalse { n + " " + art get("unit") }
+    }
+
+    // A frame's tooltip: its path (the last 5 names of a long one), its value
+    // and its share of the whole
+    _frameTip(art, f) {
+        share = PlotTicks short((f get("value") * 100) / art get("total") toFloat, 3)
+        path = f get("path")
+        (path size > 6) ifTrue { path = [".."] + path slice(path size - 5, path size) }
+        [path join(" / "), _amount(art, f get("value")) + " (" + share + "%)"]
+    }
+
+    // A treemap, laid out in pixels so the rectangles come out square. A
+    // group has its name along the top, where there is room, and its parts
+    // below; what is the group's own (its self) is left plain.
+    _drawTreemap(cv, art) {
+        frames = art get("frames")
+        size = _pt(art get("fontsize"))
+        gap = _pt(art get("pad") ?? 0)
+        tp = size * 0.3
+        head = size * 1.5
+        edge = art get("edgecolor")
+        lw = _pt(0.5)
+        least = art get("minwidth")
+        tips = _tipping(art)
+        kids = PlotHierarchy children(frames)
+        split = { |todo, ids, own, x, y, w, h|
+            values = ids map { |i| frames at(i) get("value") }
+            (own > 0) ifTrue { values = values + [own] }
+            rects = PlotHierarchy squarify(values, x, y, w, h)
+            ids each { |i, k| todo append([i, rects at(k)]) }
+        }
+        bx = Math min(_px(0), _px(1))
+        by = Math min(_py(0), _py(1))
+        todo = []
+        split value(todo, kids last, 0, bx, by, (_px(1) - _px(0)) abs, (_py(1) - _py(0)) abs)
+        { todo size > 0 } whileTrue {
+            [i, r] = todo pop
+            [x, y, w, h] = r
+            f = frames at(i)
+            ((w >= least) && (h >= least)) ifTrue {
+                fill = f get("color")
+                line = (Math min(w, h) > (lw * 4)) ifTrue { edge } ifFalse { nil }
+                cv rect(x, y, w, h, #{fill: fill, stroke: line, width: lw, alpha: art get("alpha")})
+                tips ifTrue { _tcv tipRect(_tipAx, art get("_sid"), x, y, w, h, _frameTip(art, f), fill) }
+                group = (kids at(i)) size > 0
+                named = (w > (size + (tp * 2))) && (h >= (group ifTrue { head * 2 } ifFalse { size * 1.2 }))
+                named ifTrue {
+                    st = #{size: size, color: PlotHierarchy ink(fill), anchor: "start", valign: "center"}
+                    s = _fitName(cv, f get("name"), size, w - (tp * 2))
+                    // a small part's name in the middle of its height, else at the top
+                    mid = Math min(h, head) / 2
+                    (s != "") ifTrue { _nameText(cv, x + tp, y + mid, s, st) }
+                    ((art get("values") == true) && (group not) && (s != "") && (h >= (head + (size * 1.2)))) ifTrue {
+                        v = _amount(art, f get("value"))
+                        (cv measure(v, size) <= (w - (tp * 2))) ifTrue { cv text(x + tp, y + mid + (size * 1.25), v, st) }
+                    }
+                }
+                group ifTrue {
+                    top = named ifTrue { head } ifFalse { 0 }
+                    g = (Math min(w, h) > (gap * 6)) ifTrue { gap } ifFalse { 0 }
+                    split value(todo, kids at(i), f get("self"), x + g, y + Math max(top, g), w - (g * 2), (h - Math max(top, g)) - g)
+                }
+            }
+        }
+    }
+
+    // A sunburst: each frame a piece of its level's ring
+    _drawSunburst(cv, art) {
+        size = _pt(art get("fontsize"))
+        edge = art get("edgecolor")
+        lw = _pt(0.5)
+        alpha = art get("alpha")
+        turn = (art get("counterclock") == true) ifTrue { 360.0 } ifFalse { -360.0 }
+        start = art get("startangle")
+        cx = _px(0)
+        cy = _py(0)
+        ring = (_px(1) - cx) abs
+        rad = Math pi / 180
+        tips = _tipping(art)
+        art get("frames") each { |f|
+            r0 = (art get("hole") + f get("depth")) * ring
+            r1 = r0 + ring
+            sweep = ((f get("value") * turn) / art get("total"))
+            a0 = start + ((f get("x0") * turn) / art get("total"))
+            a1 = a0 + sweep
+            across = r1 * sweep abs * rad
+            (across >= art get("minwidth")) ifTrue {
+                fill = f get("color")
+                full = sweep abs > 359.99
+                xs = []
+                ys = []
+                arc = { |r, from, to|
+                    steps = Math max(2, Math ceil(sweep abs / 2) toInt)
+                    (0..steps) each { |k|
+                        a = (from + (((to - from) * k) / steps)) * rad
+                        xs append(cx + (r * Math cos(a)))
+                        ys append(cy - (r * Math sin(a)))
+                    }
+                }
+                arc value(r1, a0, a1)
+                rim = xs size
+                (r0 > 0) ifTrue { arc value(r0, a1, a0) } ifFalse { full ifFalse { xs append(cx); ys append(cy) } }
+                line = (across > (lw * 4)) ifTrue { edge } ifFalse { nil }
+                // a whole ring has no ends to draw an edge along
+                cv polygon(xs, ys, #{fill: fill, stroke: full ifTrue { nil } ifFalse { line }, width: lw, alpha: alpha})
+                (full && (line != nil)) ifTrue { cv polyline(xs slice(0, rim), ys slice(0, rim), #{stroke: line, width: lw}) }
+                tips ifTrue { _tcv tipWedge(_tipAx, art get("_sid"), cx, cy, r0, r1, a0, a1, _frameTip(art, f), fill) }
+                _ringName(cv, f get("name"), size, cx, cy, r0, r1, (a0 + a1) / 2.0, sweep abs, PlotHierarchy ink(fill))
+            }
+        }
+    }
+
+    // A name in a piece of a ring, middle angle mid and sweep degrees wide:
+    // across the piece if it all fits so, else along the radius, never upside down
+    _ringName(cv, name, size, cx, cy, r0, r1, mid, sweep, color) {
+        rad = Math pi / 180
+        style = #{size: size, color: color, anchor: "middle", valign: "center"}
+        pad = size * 0.3
+        disc = (r0 == 0) && (sweep > 359.99)
+        disc ifTrue {
+            s = _fitName(cv, name, size, (r1 * 2) - (size * 2))
+            (s != "") ifTrue { _nameText(cv, cx, cy, s, style) }
+            return nil
+        }
+        r = (r0 + r1) / 2.0
+        a = mid * rad
+        x = cx + (r * Math cos(a))
+        y = cy - (r * Math sin(a))
+        // across: the ends stay inside the rim and the piece's sides
+        out = r1 - (size * 0.6)
+        width = (out > r) ifTrue { 2 * Math sqrt((out * out) - (r * r)) } ifFalse { 0 }
+        (sweep < 170) ifTrue { width = Math min(width, 2 * (r - (size * 0.6)) * Math tan((sweep * rad) / 2)) }
+        width = width - (pad * 2)
+        s = ((r1 - r0) > (size * 1.2)) ifTrue { _fitName(cv, name, size, width) } ifFalse { "" }
+        turned = mid - 90
+        (s != name) ifTrue {
+            // along: as deep as the ring, if the piece is a line high where it is narrowest
+            deep = (r1 - r0) - (pad * 2)
+            low = Math max(r0 + pad, (size * 1.1) / (Math min(sweep, 90) * rad))
+            along = ((low - r0) < (deep / 2)) ifTrue { _fitName(cv, name, size, (r1 - pad) - low) } ifFalse { "" }
+            (along length > s length) ifTrue {
+                s = along
+                turned = mid
+                r = (low + (r1 - pad)) / 2.0
+                x = cx + (r * Math cos(a))
+                y = cy - (r * Math sin(a))
+            }
+        }
+        (s == "") ifTrue { return nil }
+        { turned > 90 } whileTrue { turned = turned - 180 }
+        { turned <= -90 } whileTrue { turned = turned + 180 }
+        style set("rotate", turned)
+        _nameText(cv, x, y, s, style)
     }
 
     // name, cut short with .. to fit w pixels; "" if not even 2 letters fit
@@ -3193,7 +3400,7 @@ PlotAxes = Object clone {
                 useX ifTrue { tight setAt(0, true) }
                 useY ifTrue { tight setAt(1, true) }
             }
-            (k == "contour" || k == "contourf" || k == "frames") ifTrue {
+            (k == "contour" || k == "contourf" || k == "frames" || k == "treemap" || k == "sunburst") ifTrue {
                 e = a get("extent")
                 incX value(e at(0)); incX value(e at(1))
                 incY value(e at(2)); incY value(e at(3))

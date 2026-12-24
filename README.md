@@ -2,7 +2,7 @@
 
 Charts and figures for [Clay](https://github.com/mseminatore/clay): line plots, scatter plots,
 bar charts, histograms, pies, stacked areas, error bars, images and heatmaps, contours, polar
-and date axes, flame graphs and icicles, log scales, subplots, legends, colour bars and colormaps, plus plots for
+and date axes, flame graphs, icicles, treemaps and sunbursts, log scales, subplots, legends, colour bars and colormaps, plus plots for
 training and evaluating machine-learning models. Figures are saved as PNG, drawn anti-aliased
 by [clay-image](https://github.com/mseminatore/clay-image), as SVG, which any browser shows
 and which web pages and Markdown can embed, as PDF (vector, by
@@ -52,7 +52,8 @@ fig savefig("subplots.svg")
 ## Documentation
 
 - [Guide](docs/guide.md): plot types by example: dashboards, distributions, contours, layout
-  and math text, fields, polar axes, dates and densities, flame graphs
+  and math text, fields, polar axes, dates and densities, flame graphs,
+  treemaps
 - [API reference](docs/api.md): drawing functions, labels and settings, figures, format
   strings, colours and colormaps, and limitations
 - [Machine learning](docs/ml.md): learning curves, confusion matrices, ROC and

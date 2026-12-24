@@ -1,0 +1,30 @@
+// A treemap and a sunburst of the same disk use. Writes
+// examples/out/treemap.png and an interactive .html (hover a part for its
+// path and size). Run from the brick's directory: clay examples/treemap.clay
+import("plot")
+
+// megabytes by folder, as nested Dicts (paths work too: #{"usr/bin": 110},
+// with sep: "/")
+disk = #{
+    home: #{
+        photos: #{"2023": 310, "2024": 420, "2025": 265},
+        music: #{albums: 380, podcasts: 90},
+        projects: #{clay: 120, website: 45, archive: 160}
+    },
+    usr: #{lib: #{python: 140, llvm: 330, other: 95}, bin: 110, share: 130},
+    var: #{log: 60, cache: 190},
+    opt: #{tools: 150, games: 240}
+}
+
+[fig, axs] = Plot subplots(1, 2, #{figsize: [12, 5.6]})
+axs at(0) treemap(disk, #{unit: "MB", values: true})
+axs at(0) title("Treemap")
+axs at(1) sunburst(disk, #{unit: "MB", root: "disk"})
+axs at(1) title("Sunburst")
+
+out = "examples/out"
+(File isDir(out)) ifFalse { File mkdir(out) }
+fig savefig(out + "/treemap.png")
+fig savefig(out + "/treemap.html")
+fig savefig(out + "/treemap.pdf")
+"wrote examples/out/treemap.png, .html and .pdf" println

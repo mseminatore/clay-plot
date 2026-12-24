@@ -1,4 +1,4 @@
-// PlotHierarchy -- the trees behind flame graphs and icicle charts
+// PlotHierarchy -- the trees behind flame graphs, icicles, treemaps and sunbursts
 //
 //   root = PlotHierarchy tree("main;parse 3\nmain;eval;add 5")
 //   root get("value")                       // 8
@@ -55,6 +55,71 @@ PlotHierarchy = Object clone {
             next reverse each { |n| todo append(n) }
         }
         out
+    }
+
+    // The indexes of each frame's children, from layout's frames; the last
+    // entry, after every frame's, has the top ones'
+    children(frames) {
+        out = frames map { |f| [] }
+        out append([])
+        above = []          // the last frame seen at each depth
+        frames each { |f, i|
+            d = f get("depth")
+            { above size > d } whileTrue { above pop }
+            ((d == 0) ifTrue { out last } ifFalse { out at(above last) }) append(i)
+            above append(i)
+        }
+        out
+    }
+
+    // Rectangles [x, y, w, h] filling x, y, w, h, with areas in proportion to
+    // values, as near square as rows of them get (Bruls, Huizing and van
+    // Wijk's squarified treemaps). Best with the biggest value first.
+    squarify(values, x, y, w, h) {
+        out = []
+        n = values size
+        left = values sum toFloat
+        ((n == 0) || (left <= 0) || (w <= 0) || (h <= 0)) ifTrue { return values map { |v| [x, y, 0.0, 0.0] } }
+        scale = (w * h) / left
+        i = 0
+        { i < n } whileTrue {
+            side = Math min(w, h)
+            // take values into the row while its worst shape gets no worse
+            sum = values at(i) * scale
+            lo = sum
+            hi = sum
+            j = i + 1
+            going = true
+            { going && (j < n) } whileTrue {
+                a = values at(j) * scale
+                now = _worst(lo, hi, sum, side)
+                then = _worst(Math min(lo, a), Math max(hi, a), sum + a, side)
+                (then <= now) ifTrue {
+                    sum = sum + a
+                    lo = Math min(lo, a)
+                    hi = Math max(hi, a)
+                    j = j + 1
+                } ifFalse { going = false }
+            }
+            // the last row takes all that is left, whatever rounding did
+            thick = (j == n) ifTrue { Math max(w, h) } ifFalse { sum / side }
+            at = 0.0
+            (i..(j - 1)) each { |k|
+                len = (sum > 0) ifTrue { side * ((values at(k) * scale) / sum) } ifFalse { 0.0 }
+                out append((w >= h) ifTrue { [x, y + at, thick, len] } ifFalse { [x + at, y, len, thick] })
+                at = at + len
+            }
+            (w >= h) ifTrue { x = x + thick; w = Math max(w - thick, 0) } ifFalse { y = y + thick; h = Math max(h - thick, 0) }
+            i = j
+        }
+        out
+    }
+
+    // The most stretched shape in a row of areas lo to hi, adding up to sum
+    _worst(lo, hi, sum, side) {
+        ((lo <= 0) || (side <= 0)) ifTrue { return 1000000000.0 }
+        r = sum / side
+        Math max((hi / r) / r, (r * r) / lo)
     }
 
     // A flame graph's colour for a name: warm, and the same in every graph

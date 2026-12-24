@@ -1685,4 +1685,67 @@ Test describe("Flame graphs and icicles") {
     }
 }
 
+Test describe("Treemaps and sunbursts") {
+    near = { |a, b| (a - b) abs < 0.01 }
+    Test it("fills a rectangle in proportion, nearly square") {
+        rs = PlotHierarchy squarify([6, 6, 4, 3, 2, 2, 1], 0, 0, 6, 4)       // the paper's example
+        Test assertTrue(near value(rs at(0) at(2), 3) && near value(rs at(0) at(3), 2))
+        [6, 6, 4, 3, 2, 2, 1] each { |v, i|
+            [x, y, w, h] = rs at(i)
+            Test assertTrue(near value(w * h, v))
+            Test assertTrue((x >= -0.01) && (y >= -0.01) && (x + w <= 6.01) && (y + h <= 4.01))
+        }
+        Test assertEqual(PlotHierarchy squarify([], 0, 0, 1, 1), [])
+    }
+    Test it("finds each frame's children") {
+        fs = PlotHierarchy layout(PlotHierarchy tree("a;b 1\na;c;d 1\ne 1"))      // a b c d e
+        Test assertEqual(PlotHierarchy children(fs), [[1, 2], [], [3], [], [], [0, 4]])
+    }
+    Test it("draws treemaps with names, amounts and tooltips") {
+        Plot close
+        art = Plot treemap(#{home: #{photos: 6, music: 3}, "var": 3}, #{unit: "MB", values: true})
+        svg = Plot toSvg(#{interactive: true})
+        Test assertTrue(svg contains(">home</text>") && svg contains(">photos</text>") && svg contains(">6 MB</text>"))
+        Test assertTrue(svg contains("[\"home / photos\",\"6 MB (50%)\"]"))
+        Test assertEqual(art get("depth"), 2)
+        Plot close
+        Plot treemap(#{home: #{photos: 6, music: 3}, "var": 3}, #{maxdepth: 1, tooltip: false})
+        svg = Plot toSvg(#{interactive: true})
+        Test assertFalse(svg contains("photos"))
+        Test assertTrue(svg contains(">home</text>"))
+        Test assertRaises({ Plot treemap(#{a: 1}, #{maxdepth: 0}) })
+        Plot close
+    }
+    Test it("draws sunbursts, round a single root or a hole") {
+        Plot close
+        art = Plot sunburst(#{a: #{b: 3}, c: 1})
+        Test assertEqual(art get("hole"), 1)
+        svg = Plot toSvg(#{interactive: true})
+        Test assertTrue(svg contains(",90,-180,[\"a\",\"3 (75%)\"]"))      // clockwise from the top
+        Test assertTrue(svg contains(",-180,-270,[\"c\",\"1 (25%)\"]"))
+        Plot close
+        Test assertEqual(Plot sunburst(#{a: #{b: 3}, c: 1}, #{root: "all"}) get("hole"), 0)
+        Test assertEqual(Plot gca aspect, "equal")
+        Plot close
+    }
+    Test it("shortens long paths in tooltips") {
+        Plot close
+        Plot treemap("a;b;c;d;e;f;g;h 1")
+        Test assertTrue((Plot toSvg(#{interactive: true})) contains("[\".. / d / e / f / g / h\","))
+        Plot close
+    }
+    Test it("saves both as PNG and PDF") {
+        Plot close
+        [fig, axs] = Plot subplots(1, 2)
+        axs at(0) treemap("a;b 2\nc 1")
+        axs at(1) sunburst("a;b 2\nc 1")
+        Test assertTrue((fig toPng) length > 100)
+        Test assertTrue((fig toPdf) contains("(b) Tj"))
+        Plot close
+        ax = Plot subplot(1, 1, 1, #{projection: "polar"})
+        Test assertRaises({ ax sunburst("a 1") })
+        Plot close
+    }
+}
+
 Test run

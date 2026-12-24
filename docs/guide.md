@@ -11,6 +11,7 @@ the [API reference](api.md) has every option.
 - [Fields and polar axes](#fields-and-polar-axes)
 - [Dates and densities](#dates-and-densities)
 - [Flame graphs and icicles](#flame-graphs-and-icicles)
+- [Treemaps and sunbursts](#treemaps-and-sunbursts)
 
 ## Dashboards
 
@@ -199,3 +200,20 @@ figure: `Plot figure(#{figsize: [12, 10]})`. About four and a half frames fit in
 
 Both charts take the same data. For paths split by something else, say so:
 `Plot icicle(sizes, #{sep: "/"})` with `sizes` a Dict like `#{"usr/lib": 330, "usr/bin": 110}`.
+
+## Treemaps and sunbursts
+
+Two more views of a hierarchy, from [`examples/treemap.clay`](../examples/treemap.clay), taking
+the same data as flame graphs and icicles:
+
+```clay norun
+ax treemap(disk, #{unit: "MB", values: true})              // disk: nested Dicts, as above
+ax sunburst(disk, #{unit: "MB", root: "disk"})
+```
+
+![A treemap and a sunburst](images/treemap.png)
+
+A treemap uses all of its space, so it suits many parts and comparing their sizes; a sunburst
+shows the levels more clearly. Anything a group has of its own, besides its parts, is left as
+plain space in a treemap and as a gap in the next ring of a sunburst. `maxdepth: 2` stops at two
+levels. Save as `.html` to hover over a part for its path, amount and share.

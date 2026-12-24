@@ -45,7 +45,8 @@ static there. The page scales the figure down to fit a narrow window. Lines with
 5000 points get a tooltip at every few, about 5000 in all.
 
 Tooltips cover lines, markers, scatter points, bars and histograms, pie and donut wedges,
-`imshow` heatmaps (confusion matrices too), and flame graph and icicle frames. Box plots, violins, contours, filled areas, meshes,
+`imshow` heatmaps (confusion matrices too), and the parts of flame graphs, icicles,
+treemaps and sunbursts. Box plots, violins, contours, filled areas, meshes,
 hexbins and polar axes are drawn as usual, without tooltips. Only flame graphs and
 icicles zoom, and nothing pans.
 
