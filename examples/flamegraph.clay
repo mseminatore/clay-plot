@@ -1,6 +1,6 @@
 // A flame graph of a profile, and an icicle chart of disk use. Writes
 // examples/out/flamegraph.png and an interactive .html (hover a frame for its
-// samples). Run from the brick's directory: clay examples/flamegraph.clay
+// samples, click it to zoom in). Run from the brick's directory: clay examples/flamegraph.clay
 import("plot")
 
 // Folded stacks, as profilers' converters write them: callers first, then

@@ -1625,7 +1625,10 @@ Test describe("Flame graphs and icicles") {
         Test assertEqual([art get("total"), art get("depth")], [4, 2])
         svg = Plot toSvg(#{interactive: true})
         Test assertTrue(svg contains(">parse</text>"))
-        Test assertTrue(svg contains("[\"parse\",\"3 samples (75%)\"]"))
+        // the script's data: names, colours, and [depth, x0, value, self, name, colour] by frame
+        Test assertTrue(svg contains("total:4,unit:\"samples\",tips:true,n:[\"main\",\"eval\",\"parse\"]"))
+        Test assertTrue(svg contains("f:[[0,0,4,0,0,0],[1,0,1,1,1,1],[1,1,3,3,2,2]]"))
+        Test assertFalse(Plot toSvg contains("f:[["))
         Test assertFalse(Plot gca yInverted)
         view = Plot gca view
         Test assertTrue(view at(3) > 2)                  // frames keep their height, with room above
@@ -1640,7 +1643,7 @@ Test describe("Flame graphs and icicles") {
         Plot close
         Plot icicle(#{usr: #{lib: 3, bin: 5}, "var": 1}, #{unit: "MB"})
         svg = Plot toSvg(#{interactive: true})
-        Test assertTrue(svg contains("[\"bin\",\"5 MB (55.6%)\"]"))
+        Test assertTrue(svg contains("total:9,unit:\"MB\",tips:true,n:[\"usr\",\"bin\",\"lib\",\"var\"]"))
         Test assertTrue(Plot gca yInverted)
         Test assertEqual((Plot gca view) at(3), 2)
         Plot close
@@ -1650,7 +1653,9 @@ Test describe("Flame graphs and icicles") {
         long = "é" repeat(400)
         Plot flamegraph("main;tiny 1\nmain;" + long + " 1000000")
         svg = Plot toSvg(#{interactive: true})
-        Test assertFalse(svg contains("tiny"))
+        Test assertFalse(svg contains(">tiny<"))
+        Test assertTrue(svg contains("\"tiny\""))        // there once zoomed
+        Test assertEqual(count value(svg, "<rect x="), 3)   // main, the long one and the clip
         Test assertTrue(svg contains("é..</text>"))      // whole characters
         Plot close
     }

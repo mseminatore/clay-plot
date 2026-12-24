@@ -1905,9 +1905,6 @@ PlotAxes = Object clone {
         pad = size * 0.3
         edge = art get("edgecolor")
         lw = _pt(0.5)
-        total = art get("total") toFloat
-        unit = art get("unit")
-        tips = _tipping(art)
         art get("frames") each { |f|
             x = _px(f get("x0"))
             w = _px(f get("x1")) - x
@@ -1928,17 +1925,20 @@ PlotAxes = Object clone {
                         (PlotMath has(s)) ifTrue { cv _plainText(x + pad, y + (h / 2), s, st) } ifFalse { cv text(x + pad, y + (h / 2), s, st) }
                     }
                 }
-                tips ifTrue {
-                    amount = { |v|
-                        n = (v == Math round(v)) ifTrue { v toString } ifFalse { PlotTicks short(v, 4) }
-                        n + ((unit == "") ifTrue { "" } ifFalse { " " + unit }) + " (" + PlotTicks short((v * 100) / total, 3) + "%)"
-                    }
-                    lines = [f get("name"), amount value(f get("value"))]
-                    ((f get("self") > 0) && (f get("self") < f get("value"))) ifTrue { lines append("self: " + amount value(f get("self"))) }
-                    _tcv tipRect(_tipAx, art get("_sid"), x, y, w, h, lines, fill)
-                }
             }
         }
+        (_tcv != nil) ifTrue { _zoomFrames(art, size, pad, lw) }
+    }
+
+    // What the interactive SVG's script needs to zoom a flame graph: every
+    // frame, those too narrow to see until then too
+    _zoomFrames(art, size, pad, lw) {
+        x = _px(0)
+        y = _py(0)
+        _tcv tipFrames(_tipAx, art get("_sid"), art get("frames"),
+                       #{x: x, w: _px(art get("total")) - x, y: y, dy: _py(1) - y, size: size, pad: pad, width: lw,
+                         minwidth: art get("minwidth"), edge: art get("edgecolor"), alpha: art get("alpha") ?? 1,
+                         total: art get("total"), unit: art get("unit"), tips: _tipping(art)})
     }
 
     // name, cut short with .. to fit w pixels; "" if not even 2 letters fit

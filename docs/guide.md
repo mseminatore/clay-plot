@@ -190,7 +190,8 @@ A flame graph takes folded stacks: a line per stack, callers first, then how man
 taken there. The converters in [FlameGraph](https://github.com/brendangregg/FlameGraph) write
 them from many profilers' output: `perf script | stackcollapse-perf.pl > out.folded`. The width
 of a frame is its share of the samples, not when it ran: siblings are in order of name. Save it
-as `.html` to hover over a frame for its full name, samples and share; names that don't fit are
+as `.html` to hover over a frame for its full name, samples and share, and to click one to zoom
+in on it (click it again to zoom out); names that don't fit are
 cut short, and frames too narrow to see are left out.
 
 Frames get thinner, then lose their names, when a deep profile doesn't fit, so give it a taller

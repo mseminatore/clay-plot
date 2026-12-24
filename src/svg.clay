@@ -118,6 +118,31 @@ PlotSvg = Object clone {
                     num(a0) + "," + num(a1) + "," + _jsonLines(lines) + "," + _json(color) + "]")
     }
 
+    // A flame graph's frames (PlotHierarchy layout's, with colours), which a
+    // click zooms. o: where value 0 and depth 0 are (x, y), the total's width
+    // and a row's height (w, dy: negative going up), text size and pad, edge
+    // colour and width, minwidth, alpha, total, unit, and tips (false: none)
+    tipFrames(ax, sid, frames, o) {
+        names = []
+        nameAt = #{}
+        colors = []
+        colorAt = #{}
+        index = { |list, seen, s|
+            i = seen get(s)
+            (i == nil) ifTrue { i = list size; seen set(s, i); list append(_json(s)) }
+            i toString
+        }
+        rows = frames map { |f|
+            "[" + f get("depth") toString + "," + f get("x0") toString + "," + f get("value") toString + "," + f get("self") toString + "," +
+                index value(names, nameAt, f get("name")) + "," + index value(colors, colorAt, f get("color")) + "]"
+        }
+        tips append("[4," + ax toString + "," + sid toString + ",{x:" + num(o get("x")) + ",w:" + num(o get("w")) + ",y:" + num(o get("y")) +
+                    ",dy:" + num(o get("dy")) + ",fs:" + num(o get("size")) + ",pad:" + num(o get("pad")) + ",lw:" + num(o get("width")) +
+                    ",min:" + num(o get("minwidth")) + ",edge:" + _json(o get("edge")) + ",alpha:" + num(o get("alpha")) +
+                    ",total:" + o get("total") toString + ",unit:" + _json(o get("tips") ifTrue { o get("unit") } ifFalse { "" }) +
+                    ",tips:" + o get("tips") toString + ",n:[" + names join(",") + "],c:[" + colors join(",") + "],f:[" + rows join(",") + "]}]")
+    }
+
     _jsonLines(lines) { "[" + ((lines map { |l| _json(l) }) join(",")) + "]" }
     _jsonNames(names) { (names == nil) ifTrue { "null" } ifFalse { _jsonLines(names map { |n| n toString }) } }
 
@@ -307,7 +332,11 @@ PlotSvg = Object clone {
 // The interactive SVG's script (PlotSvg _script puts its data, D, in front).
 // Targets: [0 point, ax, s, x, y, lines, color], [1 rect, ax, s, x, y, w, h,
 // lines, color], [2 grid, ax, s, x, y, w, h, nr, nc, flip, values, title,
-// rowNames, colNames], [3 wedge, ax, s, cx, cy, r0, r, a0, a1, lines, color].
+// rowNames, colNames], [3 wedge, ax, s, cx, cy, r0, r, a0, a1, lines, color],
+// [4 frames, ax, s, G]: a flame graph (tipFrames), G.f its frames [depth, x0,
+// value, self, name, color], parents before their children. A click on a
+// frame redraws its series' group with that frame (G.z) filling the axes;
+// a click on it again, or beside the frames, puts the drawing back.
 PlotSvgScript = Object clone {
     source = "var NS='http://www.w3.org/2000/svg',hidden={};" +
         "function mk(n,a){var e=document.createElementNS(NS,n);for(var k in a)e.setAttribute(k,a[k]);return e;}" +
@@ -320,6 +349,33 @@ PlotSvgScript = Object clone {
         "function at(e){var p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform(svg.getScreenCTM().inverse());}" +
         "function inAx(x,y){for(var i=D.a.length-1;i>=0;i--){var b=D.a[i];" +
         "if(x>=b[0]&&x<=b[0]+b[2]&&y>=b[1]&&y<=b[1]+b[3])return i;}return -1;}" +
+        "function gx(G,v){return G.z?G.zx+(v-G.f[G.z.i][1])*G.zk:G.x+v*G.w/G.total;}" +
+        // where frame i is now: [x, width, whether it is above what is zoomed], or null
+        "function place(G,i,b){var f=G.f[i],z=G.z;if(z){if(z.up[i])return [b[0],b[2],true];if(i<z.i||i>=z.end)return null;}" +
+        "var x=gx(G,f[1]),w=gx(G,f[1]+f[2])-x;return w>=G.min?[x,w,false]:null;}" +
+        "function frame(t,x,y){var G=t[3],b=D.a[t[1]],d=Math.floor((y-G.y)/G.dy);" +
+        "for(var i=0;i<G.f.length;i++){if(G.f[i][0]!==d)continue;var q=place(G,i,b);" +
+        "if(q&&x>=q[0]&&x<=q[0]+q[1])return {i:i,x:q[0],w:q[1],y:Math.min(G.y+d*G.dy,G.y+(d+1)*G.dy),h:Math.abs(G.dy)};}return null;}" +
+        "function amount(G,v){return (v===Math.round(v)?String(v):fmt(v))+(G.unit?' '+G.unit:'')+' ('+Number((v*100/G.total).toPrecision(3))+'%)';}" +
+        "function frameTip(G,r){var f=G.f[r.i],ls=[];if(G.tips){ls=[G.n[f[4]],amount(G,f[2])];if(f[3]>0&&f[3]<f[2])ls.push('self: '+amount(G,f[3]));" +
+        "if(G.z&&G.z.i===r.i)ls.push('click to zoom out');}return {x:r.x,y:r.y,w:r.w,h:r.h,lines:ls,k:'r',click:true};}" +
+        "function ink(c){var n=parseInt(c.slice(1),16);return (n>>16)*0.299+(n>>8&255)*0.587+(n&255)*0.114>115?'#000000':'#ffffff';}" +
+        "function zoom(t,i){var G=t[3],b=D.a[t[1]],g=svg.querySelector('.plt-s[data-s=\''+t[2]+'\']'),k,j;if(!g)return;" +
+        "if(!G.home){G.home=[];for(k=0;k<g.childNodes.length;k++)G.home.push(g.childNodes[k]);}" +
+        "while(g.firstChild)g.removeChild(g.firstChild);" +
+        "if(i===null){G.z=null;for(k=0;k<G.home.length;k++)g.appendChild(G.home[k]);return;}" +
+        "var f=G.f[i],up={},d=f[0],end=i+1;for(j=i-1;j>=0&&d>0;j--)if(G.f[j][0]<d){up[j]=true;d=G.f[j][0];}" +
+        "while(end<G.f.length&&G.f[end][0]>f[0])end++;G.z={i:i,end:end,up:up};G.zx=b[0];G.zk=b[2]/f[2];" +
+        "var h=Math.abs(G.dy),ts=[];for(j=0;j<end;j++){var q=place(G,j,b);if(!q)continue;var e=G.f[j],c=G.c[e[5]]," +
+        "y=Math.min(G.y+e[0]*G.dy,G.y+(e[0]+1)*G.dy),a={x:q[0],y:y,width:q[1],height:h,fill:c,opacity:G.alpha*(q[2]?0.5:1)};" +
+        "if(G.edge&&q[1]>G.lw*4){a.stroke=G.edge;a['stroke-width']=G.lw;}g.appendChild(mk('rect',a));" +
+        "if(h>=G.fs&&q[1]>G.fs+2*G.pad){var s=mk('text',{x:q[0]+G.pad,y:y+h/2+G.fs*0.36,'font-size':G.fs,fill:q[2]?'#000000':ink(c)});" +
+        "s.textContent=G.n[e[4]];g.appendChild(s);ts.push([s,q[1]-2*G.pad]);}}" +
+        // measured together, then cut, so the browser lays the text out once
+        "var cut=[];for(k=0;k<ts.length;k++){s=ts[k][0];var W=ts[k][1],n=s.textContent;if(s.getComputedTextLength()<=W)continue;" +
+        "var lo=0,hi=n.length-1;while(lo<hi){var m=(lo+hi+1)>>1;if(s.getSubStringLength(0,m)+G.fs*0.64<=W)lo=m;else hi=m-1;}" +
+        "if(lo>0&&/[\uD800-\uDBFF]/.test(n[lo-1]))lo--;cut.push([s,lo<2?'':n.slice(0,lo)+'..']);}" +
+        "for(k=0;k<cut.length;k++)cut[k][0].textContent=cut[k][1];}" +
         "function find(x,y){var ax=inAx(x,y);if(ax<0)return null;var best=null,bd=R*R,hit=null,i,t;" +
         "for(i=0;i<D.t.length;i++){t=D.t[i];if(t[1]!==ax||hidden[t[2]])continue;" +
         "if(t[0]===0){var dx=t[3]-x,dy=t[4]-y,d=dx*dx+dy*dy;if(d<=bd){bd=d;best={x:t[3],y:t[4],lines:t[5],c:t[6],k:'p'};}}" +
@@ -327,6 +383,7 @@ PlotSvgScript = Object clone {
         "else if(t[0]===3){var ex=x-t[3],ey=t[4]-y,r=Math.sqrt(ex*ex+ey*ey);if(r>=t[5]&&r<=t[6]){" +
         "var a=Math.atan2(ey,ex)*180/Math.PI,lo=Math.min(t[7],t[8]),hi=Math.max(t[7],t[8]);" +
         "while(a<lo)a+=360;while(a>lo+360)a-=360;if(a<=hi)hit={x:x,y:y,lines:t[9],c:t[10],k:'w'};}}" +
+        "else if(t[0]===4){var fr=frame(t,x,y);if(fr)hit=frameTip(t[3],fr);}" +
         "else if(t[0]===2&&!hit){if(x>=t[3]&&x<t[3]+t[5]&&y>=t[4]&&y<t[4]+t[6]){" +
         "var cw=t[5]/t[8],ch=t[6]/t[7],c=Math.floor((x-t[3])/cw),rr=Math.floor((y-t[4])/ch),row=t[9]?t[7]-1-rr:rr;" +
         "var v=t[10][row*t[8]+c],ls=[t[11]];" +
@@ -346,10 +403,13 @@ PlotSvgScript = Object clone {
         "var W=svg.viewBox.baseVal.width,H=svg.viewBox.baseVal.height,tx=x+FS,ty=y+FS*1.5;" +
         "if(tx+b.width+2*p>W)tx=x-FS-b.width-p;if(ty+b.height+p>H)ty=y-b.height-FS*0.5;if(tx<p)tx=p;if(ty<FS)ty=FS;" +
         "tip.setAttribute('transform','translate('+tx+','+ty+')');}" +
-        "svg.addEventListener('mousemove',function(e){var p=at(e),h=find(p.x,p.y);if(h)show(h,p.x,p.y);else hide();});" +
+        "svg.addEventListener('mousemove',function(e){var p=at(e),h=find(p.x,p.y);svg.style.cursor=h&&h.click?'pointer':'';if(h)show(h,p.x,p.y);else hide();});" +
+        "svg.addEventListener('click',function(e){var p=at(e),ax=inAx(p.x,p.y);for(var i=D.t.length-1;i>=0;i--){var t=D.t[i];" +
+        "if(t[0]!==4||t[1]!==ax||hidden[t[2]])continue;var G=t[3],r=frame(t,p.x,p.y);if(!r&&!G.z)continue;" +
+        "zoom(t,r&&!(G.z&&G.z.i===r.i)?r.i:null);hide();var h=find(p.x,p.y);if(h)show(h,p.x,p.y);return;}});" +
         "svg.addEventListener('mouseleave',hide);" +
         "var items=svg.querySelectorAll('.plt-l');for(var j=0;j<items.length;j++){(function(it){" +
-        "it.addEventListener('click',function(){var s=it.getAttribute('data-s');hidden[s]=!hidden[s];" +
+        "it.addEventListener('click',function(e){e.stopPropagation();var s=it.getAttribute('data-s');hidden[s]=!hidden[s];" +
         "var gs=svg.querySelectorAll('.plt-s[data-s=\\''+s+'\\']');for(var k=0;k<gs.length;k++)gs[k].style.display=hidden[s]?'none':'';" +
         "it.style.opacity=hidden[s]?0.35:1;hide();});})(items[j]);}"
 }

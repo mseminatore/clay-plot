@@ -133,5 +133,5 @@ Colormaps: `viridis` (the default), `plasma`, `inferno`, `magma`, `cividis`, `gr
 - In SVG, images are embedded as base64 PNG, about a third larger than the PNG itself (a
   128 x 400 spectrogram is about 200 KB).
 - Interactive output gives tooltips for lines, points, bars, pie wedges, heatmaps, flame graphs
-  and icicles only, and none on polar axes; there is no zoom or pan.
+  and icicles only, and none on polar axes; only flame graphs and icicles zoom, and nothing pans.
 - Dates go on the x axis only. No symlog scales or 3-D yet. Log axes label only powers of ten (and 1, 2, 5 when less than two decades show).

@@ -46,7 +46,12 @@ static there. The page scales the figure down to fit a narrow window. Lines with
 
 Tooltips cover lines, markers, scatter points, bars and histograms, pie and donut wedges,
 `imshow` heatmaps (confusion matrices too), and flame graph and icicle frames. Box plots, violins, contours, filled areas, meshes,
-hexbins and polar axes are drawn as usual, without tooltips. There is no zoom or pan.
+hexbins and polar axes are drawn as usual, without tooltips. Only flame graphs and
+icicles zoom, and nothing pans.
+
+Click a [flame graph or icicle](guide.md#flame-graphs-and-icicles) frame to zoom in on it: it
+fills the width, with its callers faint beneath it, and frames too narrow to draw before appear.
+Click it again, or beside the frames, to zoom out. Shares stay those of the whole.
 
 ## Animation
 
