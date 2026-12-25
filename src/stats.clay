@@ -30,6 +30,37 @@ PlotStats = Object clone {
         values sum / values size toFloat
     }
 
+    // The empirical distribution of values as [xs, shares]: each distinct
+    // number, smallest first, and the share of the data (or of the weights,
+    // one per value) at or below it, up to 1. nil and nan are left out.
+    ecdf(values, weights = nil) {
+        values = values ?? []
+        ((weights != nil) && (weights size != values size)) ifTrue {
+            raise("Plot: ecdf needs one weight per value (" + values size toString + " and " + weights size toString + ")")
+        }
+        pairs = nil
+        (weights == nil) ifTrue { pairs = clean(values) map { |v| [v, 1] } } ifFalse {
+            weights each { |w| ((w type == "Number") && (w >= 0)) ifFalse { raise("Plot: ecdf weights are numbers, 0 or more") } }
+            pairs = (0..(values size - 1)) map { |i| [values at(i), weights at(i)] }
+            pairs = pairs filter { |p| v = p at(0); (v != nil) && (v type == "Number") && (v == v) }
+            pairs = pairs sortBy { |p| p at(0) }
+        }
+        total = (pairs reduce(0) { |s, p| s + p at(1) }) toFloat
+        (total > 0) ifFalse { raise("Plot: ecdf needs at least one number") }
+        xs = []
+        shares = []
+        sum = 0
+        pairs each { |p|
+            sum = sum + p at(1)
+            ((xs size > 0) && (xs last == p at(0))) ifTrue { shares setAt(shares size - 1, sum / total) } ifFalse {
+                xs append(p at(0))
+                shares append(sum / total)
+            }
+        }
+        shares setAt(shares size - 1, 1.0)              // (rounding of the weights' sum)
+        [xs, shares]
+    }
+
     // Sample standard deviation (n - 1 below the line, as numpy's ddof=1)
     std(values) {
         n = values size

@@ -30,6 +30,10 @@ Option names that have underscores in Python are camelCase here (`bbox_to_anchor
 | `plt.pie(v, labels=l, autopct="%1.1f%%")` | `Plot pie(v, #{labels: l, autopct: "%1.1f%%"})` |
 | `ax.bar_label(bars, fmt="{:,.0f}")` | `ax barLabel(bars, #{fmt: "{:,.0f}"})` |
 | `plt.errorbar(x, y, yerr=e, fmt="o")` | `Plot errorbar(x, y, #{yerr: e, fmt: "o"})` |
+| `plt.ecdf(x)`, `plt.stem(x, y)` | `Plot ecdf(x)`, `Plot stem(x, y)` |
+| `plt.eventplot([a, b], colors=["r", "b"])` | `Plot eventplot([a, b], #{colors: ["r", "b"]})` |
+| `plt.broken_barh([(1, 2), (5, 4)], (10, 3))` | `Plot brokenBarh([[1, 2], [5, 4]], [10, 3])` |
+| `sns.heatmap(m, annot=True, fmt=".2f", center=0)` | `Plot heatmap(m, #{annot: true, fmt: "%.2f", center: 0})` |
 | `plt.yscale("log")`, `plt.semilogy(x, y)` | `Plot yscale("log")`, `Plot semilogy(x, y)` |
 | `plt.xticks(pos, labels, rotation=45)` | `Plot xticks(pos, labels, #{rotation: 45})` |
 | `plt.text(0.5, 0.5, "s", transform=ax.transAxes)` | `Plot text(0.5, 0.5, "s", #{transform: "axes"})` |

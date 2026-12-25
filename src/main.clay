@@ -194,6 +194,11 @@ Plot = Object clone {
     contour(a = nil, b = nil, c = nil, d = nil, e = nil) { gca contour(a, b, c, d, e) }
     contourf(a = nil, b = nil, c = nil, d = nil, e = nil) { gca contourf(a, b, c, d, e) }
     clabel(cs, opts = nil) { gca clabel(cs, opts) }
+    ecdf(data, opts = nil) { gca ecdf(data, opts) }
+    stem(a = nil, b = nil, c = nil, d = nil) { gca stem(a, b, c, d) }
+    eventplot(positions, opts = nil) { gca eventplot(positions, opts) }
+    brokenBarh(spans, yrange = nil, opts = nil) { gca brokenBarh(spans, yrange, opts) }
+    heatmap(data, opts = nil) { gca heatmap(data, opts) }
     pie(values, opts = nil) { gca pie(values, opts) }
     flamegraph(data, opts = nil) { gca flamegraph(data, opts) }
     icicle(data, opts = nil) { gca icicle(data, opts) }

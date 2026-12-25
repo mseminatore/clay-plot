@@ -16,6 +16,7 @@ clay examples/fields.clay
 clay examples/interactive.clay
 clay examples/flamegraph.clay
 clay examples/treemap.clay
+clay examples/signals.clay
 ```
 
 `examples/fashion_mnist.clay` also needs clay-ann; its header says how to run it.

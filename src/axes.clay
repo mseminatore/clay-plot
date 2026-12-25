@@ -598,6 +598,261 @@ PlotAxes = Object clone {
         [line, bars]
     }
 
+    // The share of the data at or below each value, as steps from 0 to 1
+    // (matplotlib's ecdf): no bins to choose, and every value counts.
+    // ecdf(values, #{weights: one per value, complementary: true (the share
+    // above, from 1 down to 0), orientation: "vertical" or "horizontal"
+    // (the share along x), and plot's options}). nil and nan are left out.
+    // Returns the line.
+    ecdf(data, opts = nil) {
+        _flatOnly("ecdf")
+        opts = opts ?? #{}
+        [xs, shares] = PlotStats ecdf(_dx(_seq(data)), _seq(opts get("weights")))
+        down = opts get("complementary") == true
+        vert = _vertical(opts)
+        down ifTrue {
+            xs = xs + [xs last]
+            shares = [1.0] + (shares map { |s| 1.0 - s })
+        } ifFalse {
+            xs = [xs first] + xs
+            shares = [0.0] + shares
+        }
+        art = vert ifTrue { _line(xs, shares, nil, opts) } ifFalse { _line(shares, xs, nil, opts) }
+        art set("drawstyle", (vert == down) ifTrue { "steps-pre" } ifFalse { "steps-post" })
+        art set(vert ifTrue { "stickyY" } ifFalse { "stickyX" }, [0, 1])
+        art
+    }
+
+    // A stem plot: a marker at each value on a line up from the baseline, for
+    // signals and other values at separate places. stem(ys), stem(xs, ys),
+    // stem(xs, ys, "C1s--", opts): the format's marker is at the tip and its
+    // line style is the stems'. Options: bottom (the baseline, 0; on a log
+    // axis give one above 0), orientation ("vertical"), basecolor ("C3";
+    // "none" for no baseline), linewidth, linestyle, and plot's marker
+    // options, color, alpha, label. Returns [markers, stems, baseline].
+    stem(a = nil, b = nil, c = nil, d = nil) {
+        _flatOnly("stem")
+        [items, fmt, opts] = _split([a, b, c, d])
+        ((items size < 1) || (items size > 2)) ifTrue { raise("Plot: stem needs y values: stem(ys) or stem(xs, ys)") }
+        ys = _seq(items last)
+        xs = (items size == 2) ifTrue { _dx(_seq(items first)) } ifFalse { (0..(ys size - 1)) toArray }
+        (ys size == 0) ifTrue { raise("Plot: stem needs at least one value") }
+        (xs size != ys size) ifTrue { raise("Plot: stem: x and y must be the same length (" + xs size toString + " and " + ys size toString + ")") }
+        f = _parseFmt(fmt)
+        vert = _vertical(opts)
+        base = opts get("bottom") ?? 0
+        lw = opts get("linewidth") ?? opts get("lw") ?? _rc("lines.linewidth")
+        o = _copy(opts)
+        o set("marker", opts get("marker") ?? f get("marker") ?? "o")
+        o set("color", opts get("color") ?? opts get("c") ?? f get("color"))
+        o set("linestyle", "none")
+        tips = vert ifTrue { _line(xs, ys, nil, o) } ifFalse { _line(ys, xs, nil, o) }
+        artists pop
+        segs = []
+        ys size times { |i|
+            x = xs at(i)
+            y = ys at(i)
+            (_ok(x) && _ok(y)) ifTrue { segs append(vert ifTrue { [x, base, x, y] } ifFalse { [base, x, y, x] }) }
+        }
+        stems = #{kind: "errbar", segs: segs, color: tips get("color"), linewidth: lw, capsize: 0,
+                  linestyle: opts get("linestyle") ?? opts get("ls") ?? f get("linestyle"), alpha: opts get("alpha"), label: nil}
+        artists append(stems)
+        line = nil
+        ends = xs filter { |v| _ok(v) }
+        (((opts get("basecolor") ?? "C3") != "none") && (ends size > 0)) ifTrue {
+            ends = [ends min, ends max]
+            bases = [base, base]
+            o = #{color: opts get("basecolor") ?? "C3", tooltip: false}
+            line = vert ifTrue { _line(ends, bases, nil, o) } ifFalse { _line(bases, ends, nil, o) }
+        }
+        artists append(tips)
+        [tips, stems, line]
+    }
+
+    // Marks where events happen, a row for each set (a raster plot): one list
+    // of positions, a list of lists, or a Dict, whose keys name the rows, top
+    // to bottom. eventplot(times, #{lineoffsets: the distance between rows
+    // (1), or each row's place, linelengths: 1, linewidths: 1.5, linestyles:,
+    // color: (all) or colors: (one per row), orientation: "horizontal" or
+    // "vertical" (the positions along y), alpha:, label: (one, or one per
+    // row)}). Returns an Array of artists, one per row.
+    eventplot(positions, opts = nil) {
+        _flatOnly("eventplot")
+        opts = opts ?? #{}
+        horiz = (opts get("orientation") ?? "horizontal") == "horizontal"
+        horiz ifFalse { _vertical(opts) }                // (checks the name)
+        names = nil
+        rows = nil
+        (positions type == "Dict") ifTrue {
+            names = []
+            rows = []
+            positions each { |k, v| names append(k toString); rows append(_seq(v)) }
+        } ifFalse {
+            rows = _seq(positions)
+            nested = rows find { |v| (v type == "Array") || (v type == "Range") }
+            rows = (nested == nil) ifTrue { [rows] } ifFalse { rows map { |v| _seq(v) } }
+        }
+        n = rows size
+        (n == 0) ifTrue { raise("Plot: eventplot needs a list of positions") }
+        off = opts get("lineoffsets") ?? 1
+        (off type == "Array") ifTrue {
+            (off size != n) ifTrue { raise("Plot: eventplot: " + n toString + " rows but " + off size toString + " lineoffsets") }
+        } ifFalse {
+            step = off
+            off = ((n == 1) && (names == nil)) ifTrue { [step] } ifFalse { (0..(n - 1)) map { |i| i * step } }
+        }
+        colors = opts get("colors") ?? opts get("color")
+        ((colors type == "Array") && (colors size > 0) && (colors first type != "Number")) ifTrue {
+            colors = colors map { |c| PlotColor hex(c) }
+        } ifFalse { colors = [PlotColor hex(colors ?? _nextCycle)] }
+        label = opts get("label")
+        out = []
+        n times { |i|
+            art = #{kind: "events", horiz: horiz, positions: horiz ifTrue { _dx(rows at(i)) } ifFalse { rows at(i) },
+                    offset: off at(i), length: _nth(opts get("linelengths") ?? 1, i),
+                    linewidth: _nth(opts get("linewidths") ?? opts get("linewidth") ?? _rc("lines.linewidth"), i),
+                    linestyle: opts get("linestyles") ?? opts get("linestyle") ?? "-",
+                    color: colors at(i % colors size), alpha: opts get("alpha"), tooltip: opts get("tooltip"),
+                    label: (label type == "Array") ifTrue { label at(i) } ifFalse { (i == 0) ifTrue { label } ifFalse { nil } }}
+            artists append(art)
+            out append(art)
+        }
+        (names != nil) ifTrue {
+            _categoryTicks(horiz not, off, names)
+            horiz ifTrue { self yInverted = true }
+        }
+        out
+    }
+
+    // Bars with gaps, a timeline's row: brokenBarh([[start, width], ...],
+    // [y, height], opts), as matplotlib's broken_barh. Or every row at once,
+    // named, top to bottom (a Gantt chart): brokenBarh(#{"build": [[0, 3],
+    // [5, 2]], "test": [[3, 2]]}, #{height: 0.8}). A start may be a date (its
+    // width is then in days). Options: color (one, or one per bar; for named
+    // rows colors, one per row), edgecolor, linewidth, alpha, label. Returns
+    // the artist, or an Array of one per named row.
+    brokenBarh(spans, yrange = nil, opts = nil) {
+        _flatOnly("brokenBarh")
+        (yrange type == "Dict") ifTrue { opts = yrange; yrange = nil }
+        opts = opts ?? #{}
+        (spans type == "Dict") ifFalse {
+            ((yrange type == "Array") && (yrange size == 2)) ifFalse { raise("Plot: brokenBarh needs [y, height] after the bars, or a Dict of named rows") }
+            return _brokenRow(spans, yrange at(0), yrange at(1), nil, opts)
+        }
+        (yrange != nil) ifTrue { raise("Plot: brokenBarh places named rows itself: leave out [y, height]") }
+        h = opts get("height") ?? 0.8
+        colors = opts get("colors")
+        names = []
+        out = []
+        spans each { |name, row|
+            o = _copy(opts)
+            i = names size
+            (colors != nil) ifTrue { o set("color", colors at(i % colors size)) }
+            (i > 0) ifTrue { o set("label", nil) }
+            names append(name toString)
+            out append(_brokenRow(row, i - (h / 2.0), h, name toString, o))
+        }
+        (names size == 0) ifTrue { raise("Plot: brokenBarh needs at least one row") }
+        _categoryTicks(false, (0..(names size - 1)) toArray, names)
+        self yInverted = true
+        out
+    }
+
+    _brokenRow(spans, y, h, name, opts) {
+        spans = _seq(spans)
+        spans each { |s| ((s type == "Array") && (s size == 2)) ifFalse { raise("Plot: brokenBarh: each bar is [start, width]") } }
+        o = #{height: h, align: "edge", left: spans map { |s| _dx1(s at(0)) },
+              color: opts get("color") ?? opts get("facecolors") ?? opts get("facecolor"),
+              edgecolor: opts get("edgecolor") ?? opts get("edgecolors"), linewidth: opts get("linewidth"),
+              alpha: opts get("alpha"), label: opts get("label"), tooltip: opts get("tooltip")}
+        art = _bars("h", spans map { |s| y }, spans map { |s| s at(1) }, o)
+        art set("spans", true)
+        art set("row", name)
+        art
+    }
+
+    // A table of numbers as coloured cells with a colour bar, in the style of
+    // seaborn's heatmap: heatmap(rows, #{annot: true (write the values), or
+    // rows of your own text, fmt: "%.2f" (as barLabel's), xlabels:, ylabels:
+    // (names of the columns and rows), rotation: (of xlabels), cmap:, vmin:,
+    // vmax:, center: (the value in the middle of the colours, for data either
+    // side of it; cmap is then "coolwarm"), linewidths: 0 (points between
+    // cells), linecolor: "white", square: false, colorbar: true, label: (the
+    // colour bar's), fontsize:}). rows may be a Dict of rows, its keys the
+    // ylabels. nil and nan cells are left empty. Returns the image's artist.
+    heatmap(data, opts = nil) {
+        _flatOnly("heatmap")
+        opts = opts ?? #{}
+        ynames = opts get("ylabels")
+        (data type == "Dict") ifTrue {
+            names = []
+            rows = []
+            data each { |k, v| names append(k toString); rows append(_seq(v)) }
+            data = rows
+            ynames = ynames ?? names
+        }
+        rows = _grid(data, opts get("shape")) map { |r| _seq(r) }
+        nr = rows size
+        nc = rows first size
+        ((nc == 0) || ((rows find { |r| (r size != nc) }) != nil)) ifTrue { raise("Plot: heatmap needs rows of the same length") }
+        ((rows first first) type == "Array") ifTrue { raise("Plot: heatmap needs numbers; imshow draws colours") }
+        xnames = opts get("xlabels")
+        [["xlabels", xnames, nc], ["ylabels", ynames, nr]] each { |t|
+            ((t at(1) != nil) && (_seq(t at(1)) size != t at(2))) ifTrue {
+                raise("Plot: heatmap: " + t at(2) toString + " needed in " + t at(0) + ", not " + _seq(t at(1)) size toString)
+            }
+        }
+        range = #{}
+        _setRange(range, rows flatten, opts)
+        mid = opts get("center")
+        (mid != nil) ifTrue {
+            reach = Math max((range get("vmax") - mid) abs, (range get("vmin") - mid) abs)
+            range set("vmin", mid - reach)
+            range set("vmax", mid + reach)
+        }
+        cmap = opts get("cmap") ?? ((mid != nil) ifTrue { "coolwarm" } ifFalse { _rc("image.cmap") })
+        art = imshow(rows, #{cmap: cmap, vmin: range get("vmin"), vmax: range get("vmax"), alpha: opts get("alpha"),
+                             aspect: (opts get("square") == true) ifTrue { "equal" } ifFalse { "auto" }})
+        art set("cellwidth", opts get("linewidths") ?? opts get("linewidth") ?? 0)
+        art set("cellcolor", PlotColor hex(opts get("linecolor") ?? "white"))
+        art set("tooltip", opts get("tooltip"))
+        (opts get("colorbar") != false) ifTrue { colorbar(art, #{label: opts get("label")}) }
+        annot = opts get("annot") ?? false
+        (annot != false) ifTrue {
+            _cellText(art, (annot type == "Array") ifTrue { annot } ifFalse { nil }, opts get("fmt"), opts get("fontsize"))
+        }
+        (xnames != nil) ifTrue { xticks((0..(nc - 1)) toArray, xnames, #{rotation: opts get("rotation") ?? 0}) }
+        (ynames != nil) ifTrue { yticks((0..(nr - 1)) toArray, ynames) }
+        art
+    }
+
+    // Write an image artist's values (or texts, rows of them) in its cells,
+    // black or white to stand out
+    _cellText(art, texts, fmt, fontsize) {
+        rows = art get("rows")
+        lo = art get("vmin")
+        span = (art get("vmax") - lo) toFloat
+        (span == 0) ifTrue { span = 1.0 }
+        most = Math max(rows size, rows first size)
+        fs = fontsize ?? ((most <= 10) ifTrue { 10 } ifFalse { (most <= 20) ifTrue { 7 } ifFalse { 5 } })
+        rows size times { |r|
+            rows at(r) size times { |c|
+                v = rows at(r) at(c)
+                _ok(v) ifTrue {
+                    s = (texts != nil) ifTrue { (texts at(r) at(c) ?? "") toString } ifFalse {
+                        (fmt == nil) ifTrue { PlotTicks short(v) } ifFalse { PlotTicks printf(fmt, v) }
+                    }
+                    text(c, r, s, #{ha: "center", va: "center", fontsize: fs,
+                                    color: PlotML _contrast(art get("cmap"), ((v - lo) / span) clamp(0, 1))})
+                }
+            }
+        }
+    }
+
+    _flatOnly(name) {
+        (self hasMethod("_rmax")) ifTrue { raise("Plot: polar axes don't draw " + name) }
+    }
+
     // A pie chart: pie(values, #{labels:, colors:, autopct: "%1.1f%%" (or
     // a block given the percentage), startangle: degrees, counterclock:,
     // explode: [offsets], radius:, pctdistance:, labeldistance:, wedgeprops:
@@ -1676,6 +1931,7 @@ PlotAxes = Object clone {
         (k == "image") ifTrue { return _drawImage(cv, art) }
         (k == "wedge") ifTrue { return _drawWedge(cv, art) }
         (k == "errbar") ifTrue { return _drawErrbar(cv, art) }
+        (k == "events") ifTrue { return _drawEvents(cv, art) }
         (k == "boxes") ifTrue { return _drawBoxes(cv, art) }
         (k == "violin") ifTrue { return _drawViolins(cv, art) }
         (k == "contour") ifTrue { return _drawContour(cv, art) }
@@ -1925,6 +2181,11 @@ PlotAxes = Object clone {
         edge = (art get("align") == "edge") && ((art get("width")) type == "Array")
         where = edge ifTrue { _tipVal(span at(0), vert) + " to " + _tipVal(span at(1), vert) } ifFalse { _tipVal(p, vert) }
         extra = [_tipName(vert) + ": " + where, _tipName(vert not) + ": " + PlotTicks short(len, 4)]
+        (art get("spans") == true) ifTrue {
+            from = _nth(art get("bottom"), i)
+            row = art get("row") ?? (_tipName(false) + ": " + _tipVal(span at(0), false) + " to " + _tipVal(span at(1), false))
+            extra = [row, _tipName(true) + ": " + _tipVal(from, true) + " to " + _tipVal(from + len, true)]
+        }
         _tcv tipRect(_tipAx, art get("_sid"), Math min(x0, x1), Math min(y0, y1), (x1 - x0) abs, (y1 - y0) abs,
                      _tipLines(art, i, extra), fill)
     }
@@ -2207,7 +2468,7 @@ PlotAxes = Object clone {
     // Error bars: segments [x0, y0, x1, y1] in data units, with caps
     _drawErrbar(cv, art) {
         lw = _pt(art get("linewidth"))
-        style = #{stroke: art get("color"), width: lw, alpha: art get("alpha")}
+        style = #{stroke: art get("color"), width: lw, dash: _dash(art get("linestyle"), lw), alpha: art get("alpha")}
         cap = _pt(art get("capsize")) / 2
         art get("segs") each { |s|
             ok = _okX(s at(0)) && _okY(s at(1)) && _okX(s at(2)) && _okY(s at(3))
@@ -2225,6 +2486,31 @@ PlotAxes = Object clone {
                         cv line(x0, y0 - cap, x0, y0 + cap, style)
                         cv line(x1, y1 - cap, x1, y1 + cap, style)
                     }
+                }
+            }
+        }
+    }
+
+    // An eventplot's row: a line across it at each position
+    _drawEvents(cv, art) {
+        lw = _pt(art get("linewidth"))
+        style = #{stroke: art get("color"), width: lw, dash: _dash(art get("linestyle"), lw), alpha: art get("alpha")}
+        horiz = art get("horiz")
+        off = art get("offset")
+        half = art get("length") / 2.0
+        ps = art get("positions")
+        step = _tipStep(ps size)
+        ps size times { |i|
+            p = ps at(i)
+            (horiz ifTrue { _okX(p) } ifFalse { _okY(p) }) ifTrue {
+                horiz ifTrue { cv line(_px(p), _py(off - half), _px(p), _py(off + half), style) } ifFalse {
+                    cv line(_px(off - half), _py(p), _px(off + half), _py(p), style)
+                }
+                (_tipping(art) && ((i % step) == 0)) ifTrue {
+                    x = horiz ifTrue { p } ifFalse { off }
+                    y = horiz ifTrue { off } ifFalse { p }
+                    _tcv tipPoint(_tipAx, art get("_sid"), _px(x), _py(y),
+                        _tipLines(art, i, [_tipName(true) + ": " + _tipVal(x, true), _tipName(false) + ": " + _tipVal(y, false)]), art get("color"))
                 }
             }
         }
@@ -2628,6 +2914,14 @@ PlotAxes = Object clone {
         // the first row belongs at the extent's top: flip when that is lower
         cv image(Math min(xa, xb), Math min(ya, yb), (xb - xa) abs, (yb - ya) abs, img,
                  #{alpha: art get("alpha"), flipY: yb > ya})
+        gap = _pt(art get("cellwidth") ?? 0)
+        (gap > 0) ifTrue {
+            style = #{stroke: art get("cellcolor"), width: gap}
+            nr = art get("nrows")
+            nc = art get("ncols")
+            (nc - 1) times { |c| x = xa + (((xb - xa) * (c + 1)) / nc); cv line(x, ya, x, yb, style) }
+            (nr - 1) times { |r| y = ya + (((yb - ya) * (r + 1)) / nr); cv line(xa, y, xb, y, style) }
+        }
         rows = art get("rows")
         (_tipping(art) && (rows != nil) && (art get("rgb") != true) && ((art get("nrows") * art get("ncols")) <= 250000)) ifTrue {
             nr = art get("nrows")
@@ -3052,7 +3346,7 @@ PlotAxes = Object clone {
     _legendHandle(cv, a, hx, y, fs, handle) {
         k = a get("kind")
         color = PlotColor hex(a get("color") ?? "#000000")
-        (k == "line" || k == "hline" || k == "vline" || k == "contour" || k == "quiver" || k == "stream") ifTrue {
+        (k == "line" || k == "hline" || k == "vline" || k == "contour" || k == "quiver" || k == "stream" || k == "events") ifTrue {
             ls = a get("linestyle") ?? "-"
             lw = _pt(a get("linewidth") ?? _rc("lines.linewidth"))
             ((ls != "none") && (ls != "")) ifTrue {
@@ -3333,6 +3627,12 @@ PlotAxes = Object clone {
             (k == "errbar") ifTrue {
                 a get("segs") each { |s| incX value(s at(0)); incX value(s at(2)); incY value(s at(1)); incY value(s at(3)) }
             }
+            (k == "events") ifTrue {
+                half = a get("length") / 2.0
+                a get("positions") each(a get("horiz") ifTrue { incX } ifFalse { incY })
+                across = a get("horiz") ifTrue { incY } ifFalse { incX }
+                across value(a get("offset") - half); across value(a get("offset") + half)
+            }
             (k == "wedge") ifTrue {
                 incX value(a get("cx") - a get("r")); incX value(a get("cx") + a get("r"))
                 incY value(a get("cy") - a get("r")); incY value(a get("cy") + a get("r"))
@@ -3352,7 +3652,7 @@ PlotAxes = Object clone {
                     horiz ifTrue {
                         incY value(span at(0)); incY value(span at(1))
                         incX value(base); incX value(base + a get("lengths") at(i))
-                        useX ifTrue { stickyX append(base) }
+                        (useX && (a get("spans") != true)) ifTrue { stickyX append(base) }
                     } ifFalse {
                         incX value(span at(0)); incX value(span at(1))
                         incY value(base); incY value(base + a get("lengths") at(i))

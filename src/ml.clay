@@ -175,17 +175,7 @@ PlotML = Object clone {
         annotate = opts get("annotate")
         (annotate == nil) ifTrue { annotate = k <= 30 }
         annotate ifTrue {
-            fs = (k <= 10) ifTrue { 10 } ifFalse { (k <= 20) ifTrue { 7 } ifFalse { 5 } }
-            span = (hi - lo) toFloat
-            (span == 0) ifTrue { span = 1.0 }
-            k times { |r|
-                k times { |c|
-                    v = values at(r) at(c)
-                    text = (opts get("normalize") != nil) ifTrue { PlotTicks format(v, 2) } ifFalse { PlotTicks short(v) }
-                    ax text(c, r, text, #{ha: "center", va: "center", fontsize: fs,
-                                          color: _contrast(cmap, (v - lo) / span)})
-                }
-            }
+            ax _cellText(img, nil, (opts get("normalize") != nil) ifTrue { { |v| PlotTicks format(v, 2) } } ifFalse { nil }, nil)
         }
         ticks = (0..(k - 1)) toArray
         names = opts get("labels")

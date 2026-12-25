@@ -12,6 +12,7 @@ the [API reference](api.md) has every option.
 - [Dates and densities](#dates-and-densities)
 - [Flame graphs and icicles](#flame-graphs-and-icicles)
 - [Treemaps and sunbursts](#treemaps-and-sunbursts)
+- [Signals, timelines and tables](#signals-timelines-and-tables)
 
 ## Dashboards
 
@@ -226,3 +227,21 @@ A treemap uses all of its space, so it suits many parts and comparing their size
 shows the levels more clearly. Anything a group has of its own, besides its parts, is left as
 plain space in a treemap and as a gap in the next ring of a sunburst. `maxdepth: 2` stops at two
 levels. Save as `.html` to hover over a part for its path, amount and share.
+
+## Signals, timelines and tables
+
+Five more views, from [`examples/signals.clay`](../examples/signals.clay):
+
+```clay norun
+ax ecdf(times, #{label: "before"})                         // the share of times at or below each x
+ax stem(ts, samples)                                       // a marker on a line from 0
+ax eventplot(#{"n1": a, "n2": b}, #{linelengths: 0.7})     // a mark per event, a row per key
+ax brokenBarh(#{"compile": [[4, 9], [22, 3]], "test": [[13, 8]]})    // [start, width]
+ax heatmap(corr, #{annot: true, fmt: "%.2f", center: 0, xlabels: names, ylabels: names})
+```
+
+![An ecdf, stems, events, a timeline and a heatmap](images/signals.png)
+
+An `ecdf` compares distributions without choosing bins, and reads directly: where a curve
+crosses 0.95 is the time 95% of requests beat. `center: 0` puts zero at the middle of a
+heatmap's colours, so negative and positive values differ in hue.

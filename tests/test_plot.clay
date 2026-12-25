@@ -1748,4 +1748,119 @@ Test describe("Treemaps and sunbursts") {
     }
 }
 
+Test describe("ecdf, stem, eventplot, brokenBarh and heatmap") {
+    Test it("works out empirical distributions") {
+        Test assertEqual(PlotStats ecdf([3, 1, nil, 2, 1]), [[1, 2, 3], [0.5, 0.75, 1.0]])
+        Test assertEqual(PlotStats ecdf([5, 0.0 / 0.0, 1], [1, 9, 3]), [[1, 5], [0.75, 1.0]])
+        Test assertRaises({ PlotStats ecdf([]) })
+        Test assertRaises({ PlotStats ecdf([1, 2], [1]) })
+        Test assertRaises({ PlotStats ecdf([1, 2], [1, -1]) })
+    }
+    Test it("draws ecdfs as steps, up, down or across") {
+        Plot close
+        art = Plot ecdf([2, 1, 4, 4], #{label: "a"})
+        Test assertEqual([art get("xs"), art get("ys"), art get("drawstyle")], [[1, 1, 2, 4], [0.0, 0.25, 0.5, 1.0], "steps-post"])
+        Test assertEqual((Plot gca _view) slice(2, 4), [0.0, 1.0])
+        art = Plot ecdf([2, 1, 4, 4], #{complementary: true})
+        Test assertEqual([art get("xs"), art get("ys"), art get("drawstyle")], [[1, 2, 4, 4], [1.0, 0.75, 0.5, 0.0], "steps-pre"])
+        art = Plot ecdf([2, 1, 4, 4], #{orientation: "horizontal"})
+        Test assertEqual([art get("xs"), art get("ys"), art get("drawstyle")], [[0.0, 0.25, 0.5, 1.0], [1, 1, 2, 4], "steps-pre"])
+        Plot close
+    }
+    Test it("draws stems from a baseline") {
+        Plot close
+        [tips, stems, base] = Plot stem([10, 20], [3, -1], "C1s--", #{bottom: 1, label: "s"})
+        Test assertEqual(stems get("segs"), [[10, 1, 10, 3], [20, 1, 20, -1]])
+        Test assertEqual([stems get("color"), stems get("linestyle"), tips get("marker"), tips get("linestyle")], ["#ff7f0e", "--", "s", "none"])
+        Test assertEqual([base get("xs"), base get("ys"), base get("color")], [[10, 20], [1, 1], "#d62728"])
+        Test assertEqual(count value(Plot toSvg, "stroke-dasharray"), 2)
+        [tips, stems, base] = Plot stem([5, nil, 7], #{orientation: "horizontal", basecolor: "none"})
+        Test assertEqual(stems get("segs"), [[0, 0, 5, 0], [0, 2, 7, 2]])
+        Test assertEqual([tips get("xs"), tips get("ys"), base], [[5, nil, 7], [0, 1, 2], nil])
+        Test assertRaises({ Plot stem([1, 2], [1]) })
+        Test assertRaises({ Plot stem([]) })
+        Plot close
+    }
+    Test it("draws events in rows") {
+        Plot close
+        rows = Plot eventplot([[1, 2], [], [3]], #{colors: ["r", "g"], linelengths: 0.5})
+        Test assertEqual(rows map { |a| a get("offset") }, [0, 1, 2])
+        Test assertEqual(rows map { |a| a get("color") }, [PlotColor hex("r"), PlotColor hex("g"), PlotColor hex("r")])
+        Plot close
+        Test assertEqual(Plot eventplot([4, 5]) map { |a| a get("offset") }, [1])
+        v = Plot gca _view
+        Test assertTrue((v at(2) < 0.5) && (v at(3) > 1.5))
+        Plot close
+        Plot eventplot(#{one: [1, 2], two: [3]}, #{lineoffsets: 2})
+        svg = Plot toSvg(#{interactive: true})
+        Test assertTrue(svg contains(">one</text>") && svg contains("\"x: 3\",\"y: two\""))
+        Test assertTrue(Plot gca yInverted)
+        Plot close
+        up = Plot eventplot([[1, 2]], #{orientation: "vertical", lineoffsets: [7]}) first
+        Test assertEqual([up get("horiz"), up get("offset")], [false, 7])
+        Test assertRaises({ Plot eventplot([[1], [2]], #{lineoffsets: [1]}) })
+        Test assertRaises({ Plot eventplot([1], #{orientation: "sideways"}) })
+        Plot close
+        Plot eventplot(["2024-03-01", "2024-03-05"])
+        Test assertTrue(Plot gca xDates)
+        Plot close
+    }
+    Test it("draws broken bars, one row or named ones") {
+        Plot close
+        art = Plot brokenBarh([[1, 2], [5, 4]], [10, 3], #{color: ["r", "b"]})
+        Test assertEqual([art get("bottom"), art get("lengths"), art get("pos"), art get("width")], [[1, 5], [2, 4], [10, 10], 3])
+        Test assertTrue((Plot gca _view) first < 1)          // room before the first bar
+        Test assertTrue((Plot toSvg(#{interactive: true})) contains("\"y: 10 to 13\",\"x: 5 to 9\""))
+        Plot close
+        rows = Plot brokenBarh(#{build: [["2024-03-01", 3]], test: [["2024-03-04", 1], ["2024-03-06", 2]]}, #{label: "work"})
+        Test assertEqual(rows map { |a| a get("label") }, ["work", nil])
+        Test assertFalse((rows at(0) get("color")) == (rows at(1) get("color")))
+        svg = Plot toSvg(#{interactive: true})
+        Test assertTrue(svg contains(">build</text>") && svg contains("\"test\",\"x: 2024-03-06 to 2024-03-08\""))
+        Test assertRaises({ Plot brokenBarh([[1, 2]]) })
+        Test assertRaises({ Plot brokenBarh([1, 2], [0, 1]) })
+        Test assertRaises({ Plot brokenBarh(#{a: [[1, 2]]}, [0, 1]) })
+        Test assertRaises({ Plot brokenBarh(#{}) })
+        Plot close
+    }
+    Test it("draws heatmaps with names, values and a colour bar") {
+        Plot close
+        art = Plot heatmap(#{a: [1, 2, nil], b: [4, -3, 0.25]}, #{annot: true, center: 0, xlabels: ["p", "q", "r"], linewidths: 2, label: "units"})
+        Test assertEqual([art get("vmin"), art get("vmax"), art get("cmap")], [-4, 4, "coolwarm"])
+        ax = Plot gca
+        Test assertEqual((ax artists filter { |a| a get("kind") == "text" }) map { |a| a get("text") }, ["1", "2", "4", minus + "3", "0.25"])
+        svg = Plot toSvg(#{interactive: true})
+        Test assertTrue(svg contains(">a</text>") && svg contains(">q</text>") && svg contains(">units</text>"))
+        Test assertEqual(count value(svg, "stroke=\"#ffffff\""), 3)     // between 3 columns and 2 rows
+        Plot close
+        Plot heatmap([[1, 2]], #{annot: [["lo", "hi"]], colorbar: false, square: true})
+        Test assertTrue((Plot toSvg) contains(">hi</text>"))
+        Test assertEqual([Plot gca aspect, Plot gca colorbarArtist], ["equal", nil])
+        Test assertRaises({ Plot heatmap([[1, 2], [3]]) })
+        Test assertRaises({ Plot heatmap([[1, 2]], #{xlabels: ["a"]}) })
+        Test assertRaises({ Plot heatmap([[[1, 0, 0]]]) })
+        Plot close
+    }
+    Test it("saves them in every format, and not on polar axes") {
+        Plot close
+        [fig, axs] = Plot subplots(1, 5)
+        axs at(0) ecdf([1, 2, 3])
+        axs at(1) stem([1, 2, 3])
+        axs at(2) eventplot([[1, 2], [3]])
+        axs at(3) brokenBarh(#{a: [[1, 2]]})
+        axs at(4) heatmap([[1, 2], [3, 4]], #{annot: true, linewidths: 1})
+        Test assertTrue((fig toPng) length > 100)
+        Test assertTrue((fig toPdf) contains("%PDF"))
+        Test assertTrue((fig toText) length > 100)
+        Plot close
+        ax = Plot subplot(1, 1, 1, #{projection: "polar"})
+        Test assertRaises({ ax ecdf([1]) })
+        Test assertRaises({ ax stem([1]) })
+        Test assertRaises({ ax eventplot([1]) })
+        Test assertRaises({ ax brokenBarh([[1, 2]], [0, 1]) })
+        Test assertRaises({ ax heatmap([[1]]) })
+        Plot close
+    }
+}
+
 Test run

@@ -1,0 +1,75 @@
+// Distributions as steps, stems, events, timelines and tables: ecdf, stem,
+// eventplot, brokenBarh and heatmap. Writes examples/out/signals.png and an
+// interactive .html. Run from the brick's directory: clay examples/signals.clay
+import("plot")
+
+// repeatable random numbers: a Lehmer generator, and normal values from it
+// (Box-Muller)
+seed = 2024
+uniform = { seed = (seed * 48271) % 2147483647; seed / 2147483647.0 }
+normal = { |mu, sd|
+    u = uniform value
+    v = uniform value
+    mu + (sd * Math sqrt(-2 * Math log(u)) * Math cos(2 * Math pi * v))
+}
+
+[fig, m] = Plot subplotMosaic(["AABB", "CCDD", "EEEE"], #{figsize: [11, 11]})
+
+// the share of requests answered within a time, before and after a change
+ax = m get("A")
+ax ecdf((1..150) map { |i| normal value(220, 45) }, #{label: "before"})
+ax ecdf((1..150) map { |i| normal value(160, 25) }, #{label: "after"})
+ax axhline(0.95, #{color: "0.6", linestyle: "--", linewidth: 1})
+ax xlabel("response time (ms)"); ax ylabel("share of requests")
+ax legend(#{loc: "lower right"})
+ax title("ecdf")
+
+// a decaying oscillation, sampled
+ax = m get("B")
+ts = (0..30) toArray
+ax stem(ts, ts map { |t| Math exp(0 - (t / 10.0)) * Math cos(t * 0.7) })
+ax xlabel("sample"); ax ylabel("amplitude")
+ax title("stem")
+
+// when each of five neurons fired
+ax = m get("C")
+spikes = #{}
+["n1", "n2", "n3", "n4", "n5"] each { |name|
+    n = 15 + (uniform value * 25) toInt
+    spikes set(name, (1..n) map { |i| uniform value * 10 })
+}
+ax eventplot(spikes, #{linelengths: 0.7, linewidths: 1.2, colors: ["C0", "C1", "C2", "C3", "C4"]})
+ax xlabel("time (s)")
+ax title("eventplot")
+
+// a build's steps, each run once or more
+ax = m get("D")
+ax brokenBarh(#{
+    "fetch": [[0, 4]],
+    "compile": [[4, 9], [22, 3]],
+    "test": [[13, 8], [25, 7]],
+    "package": [[32, 3]]
+})
+ax xlabel("seconds"); ax grid(true, #{axis: "x", alpha: 0.5})
+ax title("brokenBarh")
+
+// how strongly pairs of measurements move together
+ax = m get("E")
+names = ["speed", "load", "heat", "noise", "wear", "cost"]
+corr = [
+    [1.00, 0.62, 0.71, 0.55, 0.38, -0.21],
+    [0.62, 1.00, 0.83, 0.47, 0.66, -0.08],
+    [0.71, 0.83, 1.00, 0.52, 0.74, -0.15],
+    [0.55, 0.47, 0.52, 1.00, 0.29, -0.33],
+    [0.38, 0.66, 0.74, 0.29, 1.00, 0.44],
+    [-0.21, -0.08, -0.15, -0.33, 0.44, 1.00]
+]
+ax heatmap(corr, #{annot: true, fmt: "%.2f", center: 0, vmin: -1, vmax: 1, xlabels: names, ylabels: names,
+                   linewidths: 1, label: "correlation"})
+ax title("heatmap")
+
+out = "examples/out"
+(File isDir(out)) ifFalse { File mkdir(out) }
+fig savefig(out + "/signals.png")
+fig savefig(out + "/signals.html")
+"wrote examples/out/signals.png and .html" println

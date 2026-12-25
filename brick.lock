@@ -1,0 +1,15 @@
+{
+  "lockfile_version": 1,
+  "locked": {
+    "image": {
+      "url": "github.com/mseminatore/clay-image@v0.4.1",
+      "version": "v0.4.1",
+      "resolved": "ee862a303e5525dd4cae0612aab09e2dd67534dc"
+    },
+    "pdf": {
+      "url": "github.com/mseminatore/clay-pdf@v0.4.1",
+      "version": "v0.4.1",
+      "resolved": "a6f70dd9e73892837dd0291744e71571f784c07a"
+    }
+  }
+}
