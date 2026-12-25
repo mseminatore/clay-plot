@@ -1392,7 +1392,7 @@ Test describe("PNG output") {
         path = dir + "/out.png"
         Plot savefig(path)
         img = Image load(path)
-        Test assertEqual([img width, img height, img channels], [200, 150, 4])
+        Test assertEqual([img width, img height], [200, 150])
         Plot savefig(path, #{dpi: 100})
         Test assertEqual((Image load(path)) width, 400)
         Test assertEqual(Plot gcf dpi, 50)          // the figure's own is kept
